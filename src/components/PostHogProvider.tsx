@@ -6,15 +6,23 @@ import { Suspense, useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
 export function PostHogProvider({ children }: { children: React.ReactNode }) {
+  const posthogKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
+
   useEffect(() => {
-    posthog.init(process.env.NEXT_PUBLIC_POSTHOG_KEY!, {
+    if (!posthogKey) return;
+
+    posthog.init(posthogKey, {
       api_host: "/ingest",
       ui_host: "https://us.posthog.com",
       capture_pageview: false, // We capture pageviews manually
       capture_pageleave: true, // Enable pageleave capture
       debug: process.env.NODE_ENV === "development",
     });
-  }, []);
+  }, [posthogKey]);
+
+  if (!posthogKey) {
+    return <>{children}</>;
+  }
 
   return (
     <PHProvider client={posthog}>
@@ -27,18 +35,18 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
 function PostHogPageView() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const posthog = usePostHog();
+  const posthogClient = usePostHog();
 
   useEffect(() => {
-    if (pathname && posthog) {
+    if (pathname && posthogClient) {
       let url = window.origin + pathname;
       const search = searchParams?.toString();
       if (search) {
         url += "?" + search;
       }
-      posthog.capture("$pageview", { $current_url: url });
+      posthogClient.capture("$pageview", { $current_url: url });
     }
-  }, [pathname, searchParams, posthog]);
+  }, [pathname, searchParams, posthogClient]);
 
   return null;
 }

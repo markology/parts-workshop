@@ -9,7 +9,16 @@
     "lint": "next lint",
     "postinstall": "prisma generate",
     "typecheck": "tsc --noEmit",
-    "migrate:journal-types": "npx tsx scripts/migrate-journal-types.ts"
+    "migrate:journal-types": "npx tsx scripts/migrate-journal-types.ts",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:migrate": "prisma migrate deploy && prisma db push",
+    "db:seed": "prisma db seed",
+    "db:reset": "docker compose down -v && docker compose up -d && node scripts/wait-for-db.mjs && pnpm db:migrate && pnpm db:seed",
+    "setup:local": "bash scripts/setup-local.sh"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
