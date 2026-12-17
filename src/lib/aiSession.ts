@@ -1,13 +1,23 @@
-import { openai } from "@/ai";
+import { getOpenAI } from "@/ai";
 import { AI_CONFIG } from "@/ai/config";
 import { MapPatchZ } from "@/ai/schemas/map_patch";
+import { AI_UNAVAILABLE_MESSAGE } from "@/lib/openaiGuard";
 import { getIfsInstructions } from "./instructionsLoader";
+
+function requireClient() {
+  const openai = getOpenAI();
+  if (!openai) {
+    throw new Error(AI_UNAVAILABLE_MESSAGE);
+  }
+  return openai;
+}
 
 export async function runIfsTurn(params: {
   userMessage: string;
   mapContext?: any;  // recent node names, last summary, etc. keep small
 }) {
   const { userMessage, mapContext } = params;
+  const openai = requireClient();
   
   // Load instructions from markdown file (cached for performance)
   const instructions = await getIfsInstructions();
@@ -37,6 +47,7 @@ export async function runIfsTurnStream(params: {
   mapContext?: any;
 }) {
   const { userMessage, mapContext } = params;
+  const openai = requireClient();
   
   // Load instructions from markdown file (cached for performance)
   const instructions = await getIfsInstructions();

@@ -1,36 +1,72 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Parts Studio
 
-## Getting Started
+Internal Family Systems (IFS) mapping workspace — Next.js 15, Prisma, Postgres, NextAuth.
 
-First, run the development server:
+## Run it locally
+
+Goal: clone → one setup command → log in with a seeded user and explore a sample map. No Google, OpenAI, PostHog, or production secrets required.
+
+### Prerequisites
+
+- Node.js 20+
+- [pnpm](https://pnpm.io/installation)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (for local Postgres)
+
+### Steps
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm setup:local   # starts Postgres, writes .env, migrates, seeds
+pnpm dev           # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`setup:local` will:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Copy `.env.example` → `.env` if you don’t already have one
+2. Start Postgres via `docker compose`
+3. Install dependencies
+4. Apply migrations and sync the schema
+5. Seed a demo user and sample map
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### How to log in
 
-## Learn More
+Open [http://localhost:3000/login](http://localhost:3000/login):
 
-To learn more about Next.js, take a look at the following resources:
+| Field    | Value              |
+|----------|--------------------|
+| Email    | `local@parts.studio` |
+| Password | `localdev123`        |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+You should land on the dashboard with **Sample IFS Map — Critic & Protector**. Open it to see parts, a tension, impressions, and journal entries.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Google sign-in only appears if `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Without `OPENAI_API_KEY`, AI routes return a clear “not configured” response instead of crashing. Without `NEXT_PUBLIC_POSTHOG_KEY`, analytics is skipped.
 
-## Deploy on Vercel
+### Useful scripts
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Script | What it does |
+|--------|----------------|
+| `pnpm setup:local` | First-time (or re) setup |
+| `pnpm dev` | Dev server (Turbopack) |
+| `pnpm db:up` / `pnpm db:down` | Start / stop Postgres |
+| `pnpm db:migrate` | `migrate deploy` + `db push` (local schema sync) |
+| `pnpm db:seed` | Re-seed demo user + map |
+| `pnpm db:reset` | Wipe DB volume, migrate, re-seed |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Reset the database
+
+```bash
+pnpm db:reset
+```
+
+That removes the Docker volume, brings Postgres back, migrates, and re-seeds. Your `.env` is left alone.
+
+### Troubleshooting
+
+| Problem | Fix |
+|---------|-----|
+| `Docker is installed but not running` | Open Docker Desktop, wait until it’s ready, re-run `pnpm setup:local` |
+| Port 5432 already in use | Stop the other Postgres, or change the host port in `docker-compose.yml` and `DATABASE_URL` |
+| Login fails after schema changes | `pnpm db:reset` then try `local@parts.studio` / `localdev123` again |
+| `NEXTAUTH` / session weirdness | Confirm `NEXTAUTH_URL=http://localhost:3000` and restart `pnpm dev` |
+| AI features fail | Expected without `OPENAI_API_KEY` — add a key to `.env` only if you need them |
+
+See `.env.example` for every variable and which ones are required locally.

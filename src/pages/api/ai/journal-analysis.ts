@@ -1,14 +1,13 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-import OpenAI from "openai";
 import { readFileSync } from "fs";
 import { join } from "path";
-
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
+import { requireOpenAI } from "@/lib/openaiGuard";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") return res.status(405).end();
+
+  const openai = requireOpenAI(res);
+  if (!openai) return;
   
   try {
     const { journalContent } = req.body;

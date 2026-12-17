@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { signIn } from "next-auth/react";
-import { useState } from "react";
+import { getProviders, signIn } from "next-auth/react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 
 export default function Auth() {
@@ -12,6 +12,13 @@ export default function Auth() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+
+  useEffect(() => {
+    getProviders().then((providers) => {
+      setGoogleEnabled(Boolean(providers?.google));
+    });
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,21 +101,25 @@ export default function Auth() {
           </button>
         </form>
 
-        <div className="my-4 text-center text-gray-500">or</div>
+        {googleEnabled && (
+          <>
+            <div className="my-4 text-center text-gray-500">or</div>
 
-        <button
-          className="w-full border bg-white dark:text-black border-gray-300 py-2 rounded-lg hover:bg-gray-100 flex items-center justify-center gap-2"
-          onClick={() => signIn("google", { callbackUrl: "/dashboard" })}
-        >
-          <Image
-            src="/google-logo.svg"
-            alt="Google Logo"
-            width={20}
-            height={20}
-            className="w-5 h-5"
-          />
-          Continue with Google
-        </button>
+            <button
+              className="w-full border bg-white dark:text-black border-gray-300 py-2 rounded-lg hover:bg-gray-100 flex items-center justify-center gap-2"
+              onClick={() => signIn("google", { callbackUrl: "/dashboard" })}
+            >
+              <Image
+                src="/google-logo.svg"
+                alt="Google Logo"
+                width={20}
+                height={20}
+                className="w-5 h-5"
+              />
+              Continue with Google
+            </button>
+          </>
+        )}
 
         <p className="text-center text-sm mt-4">
           {isLogin ? "Don't have an account?" : "Already have an account?"}{" "}
