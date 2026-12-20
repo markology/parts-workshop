@@ -1,24 +1,41 @@
 -- Phase 1 foundation: encryptable payload columns, Node/Edge tables,
 -- UserKey/Session/Asset/MapShare, and schema drift that previously lived only via db push.
+--
+-- IMPORTANT: This migration must succeed on BOTH:
+-- 1) Fresh DB applying all migrations from scratch (SoothingTechnique/_PartSoothing exist
+--    from 20250422010716, and Part/Map/Journal drift columns do NOT yet exist).
+-- 2) DB initialized on master via `pnpm setup:local` (migrate deploy + db push). In that
+--    case db push already dropped SoothingTechnique/_PartSoothing and already added
+--    Part.name/partType, Map.thumbnail, JournalEntry.speakers/journalType/partId (+ FKs).
+--
+-- Therefore every drop/add/create here is idempotent.
 
--- CreateEnum
-CREATE TYPE "VaultTier" AS ENUM ('STANDARD', 'ZERO_KNOWLEDGE');
+-- Enums (idempotent)
+DO $$ BEGIN
+  CREATE TYPE "VaultTier" AS ENUM ('STANDARD', 'ZERO_KNOWLEDGE');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
--- CreateEnum
-CREATE TYPE "NodeKind" AS ENUM ('PART', 'IMPRESSION', 'RELATIONSHIP');
+DO $$ BEGIN
+  CREATE TYPE "NodeKind" AS ENUM ('PART', 'IMPRESSION', 'RELATIONSHIP');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
--- CreateEnum
-CREATE TYPE "AssetKind" AS ENUM ('PART_ART', 'BODY_MAP');
+DO $$ BEGIN
+  CREATE TYPE "AssetKind" AS ENUM ('PART_ART', 'BODY_MAP');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
--- CreateEnum
-CREATE TYPE "MapShareRole" AS ENUM ('VIEWER', 'EDITOR');
+DO $$ BEGIN
+  CREATE TYPE "MapShareRole" AS ENUM ('VIEWER', 'EDITOR');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
--- Drop unused SoothingTechnique join (removed from schema; was never used by app routes)
-ALTER TABLE "_PartSoothing" DROP CONSTRAINT IF EXISTS "_PartSoothing_A_fkey";
-ALTER TABLE "_PartSoothing" DROP CONSTRAINT IF EXISTS "_PartSoothing_B_fkey";
-DROP TABLE IF EXISTS "_PartSoothing";
-ALTER TABLE "SoothingTechnique" DROP CONSTRAINT IF EXISTS "SoothingTechnique_userId_fkey";
-DROP TABLE IF EXISTS "SoothingTechnique";
+-- Drop unused SoothingTechnique join if still present from older migrations.
+-- Do NOT ALTER TABLE first: after master `db push`, these relations are already gone,
+-- and `ALTER TABLE ... DROP CONSTRAINT IF EXISTS` still errors when the table is missing.
+DROP TABLE IF EXISTS "_PartSoothing" CASCADE;
+DROP TABLE IF EXISTS "SoothingTechnique" CASCADE;
 
 -- User: subscription + vault prefs
 ALTER TABLE "User"
@@ -26,7 +43,10 @@ ADD COLUMN IF NOT EXISTS "stripeCustomerId" TEXT,
 ADD COLUMN IF NOT EXISTS "subscriptionTier" TEXT,
 ADD COLUMN IF NOT EXISTS "subscriptionStatus" TEXT,
 ADD COLUMN IF NOT EXISTS "preferences" JSONB,
-ADD COLUMN IF NOT EXISTS "onboardingState" JSONB,
+ADD COLUMN IF NOT EXISTS "onboardingState" JSONB;
+
+-- vaultTier needs the enum type; add separately so IF NOT EXISTS works cleanly
+ALTER TABLE "User"
 ADD COLUMN IF NOT EXISTS "vaultTier" "VaultTier" NOT NULL DEFAULT 'STANDARD';
 
 -- Map: sample flag + encryptable payload (keep plaintext title/nodes/edges for current routes)
@@ -74,7 +94,7 @@ CREATE INDEX IF NOT EXISTS "JournalEntry_mapId_idx" ON "JournalEntry"("mapId");
 CREATE INDEX IF NOT EXISTS "JournalEntry_partId_idx" ON "JournalEntry"("partId");
 
 -- UserKey
-CREATE TABLE "UserKey" (
+CREATE TABLE IF NOT EXISTS "UserKey" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "wrappedMasterKey" TEXT NOT NULL,
@@ -87,11 +107,11 @@ CREATE TABLE "UserKey" (
     CONSTRAINT "UserKey_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "UserKey_userId_key" ON "UserKey"("userId");
-CREATE INDEX "UserKey_userId_idx" ON "UserKey"("userId");
+CREATE UNIQUE INDEX IF NOT EXISTS "UserKey_userId_key" ON "UserKey"("userId");
+CREATE INDEX IF NOT EXISTS "UserKey_userId_idx" ON "UserKey"("userId");
 
 -- Node (encrypted map graph nodes; coexist with Map.nodes JSON)
-CREATE TABLE "Node" (
+CREATE TABLE IF NOT EXISTS "Node" (
     "id" TEXT NOT NULL,
     "mapId" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
@@ -107,12 +127,12 @@ CREATE TABLE "Node" (
     CONSTRAINT "Node_pkey" PRIMARY KEY ("id")
 );
 
-CREATE INDEX "Node_userId_idx" ON "Node"("userId");
-CREATE INDEX "Node_mapId_idx" ON "Node"("mapId");
-CREATE INDEX "Node_partId_idx" ON "Node"("partId");
+CREATE INDEX IF NOT EXISTS "Node_userId_idx" ON "Node"("userId");
+CREATE INDEX IF NOT EXISTS "Node_mapId_idx" ON "Node"("mapId");
+CREATE INDEX IF NOT EXISTS "Node_partId_idx" ON "Node"("partId");
 
 -- Edge (plain structural connectors)
-CREATE TABLE "Edge" (
+CREATE TABLE IF NOT EXISTS "Edge" (
     "id" TEXT NOT NULL,
     "mapId" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
@@ -126,13 +146,13 @@ CREATE TABLE "Edge" (
     CONSTRAINT "Edge_pkey" PRIMARY KEY ("id")
 );
 
-CREATE INDEX "Edge_userId_idx" ON "Edge"("userId");
-CREATE INDEX "Edge_mapId_idx" ON "Edge"("mapId");
-CREATE INDEX "Edge_sourceNodeId_idx" ON "Edge"("sourceNodeId");
-CREATE INDEX "Edge_targetNodeId_idx" ON "Edge"("targetNodeId");
+CREATE INDEX IF NOT EXISTS "Edge_userId_idx" ON "Edge"("userId");
+CREATE INDEX IF NOT EXISTS "Edge_mapId_idx" ON "Edge"("mapId");
+CREATE INDEX IF NOT EXISTS "Edge_sourceNodeId_idx" ON "Edge"("sourceNodeId");
+CREATE INDEX IF NOT EXISTS "Edge_targetNodeId_idx" ON "Edge"("targetNodeId");
 
 -- Session (AI / guided onboarding container — not NextAuth)
-CREATE TABLE "Session" (
+CREATE TABLE IF NOT EXISTS "Session" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "mapId" TEXT,
@@ -149,12 +169,12 @@ CREATE TABLE "Session" (
     CONSTRAINT "Session_pkey" PRIMARY KEY ("id")
 );
 
-CREATE INDEX "Session_userId_idx" ON "Session"("userId");
-CREATE INDEX "Session_mapId_idx" ON "Session"("mapId");
-CREATE INDEX "Session_nodeId_idx" ON "Session"("nodeId");
+CREATE INDEX IF NOT EXISTS "Session_userId_idx" ON "Session"("userId");
+CREATE INDEX IF NOT EXISTS "Session_mapId_idx" ON "Session"("mapId");
+CREATE INDEX IF NOT EXISTS "Session_nodeId_idx" ON "Session"("nodeId");
 
 -- Asset
-CREATE TABLE "Asset" (
+CREATE TABLE IF NOT EXISTS "Asset" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "mapId" TEXT,
@@ -170,11 +190,11 @@ CREATE TABLE "Asset" (
     CONSTRAINT "Asset_pkey" PRIMARY KEY ("id")
 );
 
-CREATE INDEX "Asset_userId_idx" ON "Asset"("userId");
-CREATE INDEX "Asset_mapId_idx" ON "Asset"("mapId");
+CREATE INDEX IF NOT EXISTS "Asset_userId_idx" ON "Asset"("userId");
+CREATE INDEX IF NOT EXISTS "Asset_mapId_idx" ON "Asset"("mapId");
 
 -- MapShare
-CREATE TABLE "MapShare" (
+CREATE TABLE IF NOT EXISTS "MapShare" (
     "id" TEXT NOT NULL,
     "mapId" TEXT NOT NULL,
     "ownerUserId" TEXT NOT NULL,
@@ -190,34 +210,88 @@ CREATE TABLE "MapShare" (
     CONSTRAINT "MapShare_pkey" PRIMARY KEY ("id")
 );
 
-CREATE INDEX "MapShare_mapId_idx" ON "MapShare"("mapId");
-CREATE INDEX "MapShare_ownerUserId_idx" ON "MapShare"("ownerUserId");
-CREATE INDEX "MapShare_sharedWithUserId_idx" ON "MapShare"("sharedWithUserId");
-CREATE INDEX "MapShare_shareTokenHash_idx" ON "MapShare"("shareTokenHash");
-CREATE UNIQUE INDEX "MapShare_mapId_sharedWithUserId_key" ON "MapShare"("mapId", "sharedWithUserId");
+CREATE INDEX IF NOT EXISTS "MapShare_mapId_idx" ON "MapShare"("mapId");
+CREATE INDEX IF NOT EXISTS "MapShare_ownerUserId_idx" ON "MapShare"("ownerUserId");
+CREATE INDEX IF NOT EXISTS "MapShare_sharedWithUserId_idx" ON "MapShare"("sharedWithUserId");
+CREATE INDEX IF NOT EXISTS "MapShare_shareTokenHash_idx" ON "MapShare"("shareTokenHash");
+CREATE UNIQUE INDEX IF NOT EXISTS "MapShare_mapId_sharedWithUserId_key" ON "MapShare"("mapId", "sharedWithUserId");
 
--- Foreign keys
-ALTER TABLE "UserKey" ADD CONSTRAINT "UserKey_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+-- Foreign keys (idempotent — master db push may already have JournalEntry_partId_fkey)
+DO $$ BEGIN
+  ALTER TABLE "UserKey" ADD CONSTRAINT "UserKey_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-ALTER TABLE "Node" ADD CONSTRAINT "Node_mapId_fkey" FOREIGN KEY ("mapId") REFERENCES "Map"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "Node" ADD CONSTRAINT "Node_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "Node" ADD CONSTRAINT "Node_partId_fkey" FOREIGN KEY ("partId") REFERENCES "Part"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "Node" ADD CONSTRAINT "Node_mapId_fkey" FOREIGN KEY ("mapId") REFERENCES "Map"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "Node" ADD CONSTRAINT "Node_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "Node" ADD CONSTRAINT "Node_partId_fkey" FOREIGN KEY ("partId") REFERENCES "Part"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-ALTER TABLE "Edge" ADD CONSTRAINT "Edge_mapId_fkey" FOREIGN KEY ("mapId") REFERENCES "Map"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "Edge" ADD CONSTRAINT "Edge_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "Edge" ADD CONSTRAINT "Edge_sourceNodeId_fkey" FOREIGN KEY ("sourceNodeId") REFERENCES "Node"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "Edge" ADD CONSTRAINT "Edge_targetNodeId_fkey" FOREIGN KEY ("targetNodeId") REFERENCES "Node"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "Edge" ADD CONSTRAINT "Edge_mapId_fkey" FOREIGN KEY ("mapId") REFERENCES "Map"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "Edge" ADD CONSTRAINT "Edge_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "Edge" ADD CONSTRAINT "Edge_sourceNodeId_fkey" FOREIGN KEY ("sourceNodeId") REFERENCES "Node"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "Edge" ADD CONSTRAINT "Edge_targetNodeId_fkey" FOREIGN KEY ("targetNodeId") REFERENCES "Node"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-ALTER TABLE "JournalEntry" ADD CONSTRAINT "JournalEntry_mapId_fkey" FOREIGN KEY ("mapId") REFERENCES "Map"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-ALTER TABLE "JournalEntry" ADD CONSTRAINT "JournalEntry_partId_fkey" FOREIGN KEY ("partId") REFERENCES "Part"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "JournalEntry" ADD CONSTRAINT "JournalEntry_mapId_fkey" FOREIGN KEY ("mapId") REFERENCES "Map"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "JournalEntry" ADD CONSTRAINT "JournalEntry_partId_fkey" FOREIGN KEY ("partId") REFERENCES "Part"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-ALTER TABLE "Session" ADD CONSTRAINT "Session_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "Session" ADD CONSTRAINT "Session_mapId_fkey" FOREIGN KEY ("mapId") REFERENCES "Map"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-ALTER TABLE "Session" ADD CONSTRAINT "Session_nodeId_fkey" FOREIGN KEY ("nodeId") REFERENCES "Node"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "Session" ADD CONSTRAINT "Session_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "Session" ADD CONSTRAINT "Session_mapId_fkey" FOREIGN KEY ("mapId") REFERENCES "Map"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "Session" ADD CONSTRAINT "Session_nodeId_fkey" FOREIGN KEY ("nodeId") REFERENCES "Node"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-ALTER TABLE "Asset" ADD CONSTRAINT "Asset_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "Asset" ADD CONSTRAINT "Asset_mapId_fkey" FOREIGN KEY ("mapId") REFERENCES "Map"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "Asset" ADD CONSTRAINT "Asset_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "Asset" ADD CONSTRAINT "Asset_mapId_fkey" FOREIGN KEY ("mapId") REFERENCES "Map"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-ALTER TABLE "MapShare" ADD CONSTRAINT "MapShare_mapId_fkey" FOREIGN KEY ("mapId") REFERENCES "Map"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "MapShare" ADD CONSTRAINT "MapShare_ownerUserId_fkey" FOREIGN KEY ("ownerUserId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "MapShare" ADD CONSTRAINT "MapShare_sharedWithUserId_fkey" FOREIGN KEY ("sharedWithUserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "MapShare" ADD CONSTRAINT "MapShare_mapId_fkey" FOREIGN KEY ("mapId") REFERENCES "Map"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "MapShare" ADD CONSTRAINT "MapShare_ownerUserId_fkey" FOREIGN KEY ("ownerUserId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "MapShare" ADD CONSTRAINT "MapShare_sharedWithUserId_fkey" FOREIGN KEY ("sharedWithUserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
