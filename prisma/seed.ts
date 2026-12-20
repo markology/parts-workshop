@@ -61,6 +61,16 @@ async function main() {
   // Wipe prior seed user + related rows so re-seed is idempotent
   const existing = await prisma.user.findUnique({ where: { email: LOCAL_EMAIL } });
   if (existing) {
+    await prisma.mapShare.deleteMany({
+      where: {
+        OR: [{ ownerUserId: existing.id }, { sharedWithUserId: existing.id }],
+      },
+    });
+    await prisma.asset.deleteMany({ where: { userId: existing.id } });
+    await prisma.session.deleteMany({ where: { userId: existing.id } });
+    await prisma.edge.deleteMany({ where: { userId: existing.id } });
+    await prisma.node.deleteMany({ where: { userId: existing.id } });
+    await prisma.userKey.deleteMany({ where: { userId: existing.id } });
     await prisma.impression.deleteMany({ where: { userId: existing.id } });
     await prisma.journalEntry.deleteMany({ where: { userId: existing.id } });
     await prisma.conflict.deleteMany({ where: { userId: existing.id } });
@@ -287,6 +297,7 @@ async function main() {
     data: {
       userId: user.id,
       title: "Sample IFS Map — Critic & Protector",
+      isSample: true,
       nodes,
       edges,
       sidebarImpressions,
