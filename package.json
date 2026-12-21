@@ -9,6 +9,8 @@
     "lint": "next lint",
     "postinstall": "prisma generate",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:dal": "vitest run src/lib/dal",
     "migrate:journal-types": "npx tsx scripts/migrate-journal-types.ts",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
@@ -82,6 +84,7 @@
     "eslint-config-next": "15.2.3",
     "tailwindcss": "^4.0.15",
     "tsx": "^4.21.0",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }

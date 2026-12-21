@@ -7,21 +7,55 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum VaultTier {
+  STANDARD
+  ZERO_KNOWLEDGE
+}
+
+enum NodeKind {
+  PART
+  IMPRESSION
+  RELATIONSHIP
+}
+
+enum AssetKind {
+  PART_ART
+  BODY_MAP
+}
+
+enum MapShareRole {
+  VIEWER
+  EDITOR
+}
+
 model User {
-  id             String         @id @default(cuid())
-  email          String         @unique
-  emailVerified  Boolean?       @default(false)
-  passwordHash   String? // important for credentials
-  createdAt      DateTime       @default(now())
-  image          String?
-  name           String?
-  accounts       Account[]
-  maps           Map[]
-  tags           Tag[]
-  parts          Part[]
-  conflicts      Conflict[]
-  journalEntries JournalEntry[]
-  impressions    Impression[]
+  id                 String           @id @default(cuid())
+  email              String           @unique
+  emailVerified      Boolean?         @default(false)
+  passwordHash       String? // important for credentials
+  createdAt          DateTime         @default(now())
+  image              String?
+  name               String?
+  stripeCustomerId   String?
+  subscriptionTier  String?
+  subscriptionStatus String?
+  preferences        Json?
+  onboardingState    Json?
+  vaultTier          VaultTier        @default(STANDARD)
+  accounts           Account[]
+  maps               Map[]
+  tags               Tag[]
+  parts              Part[]
+  conflicts          Conflict[]
+  journalEntries     JournalEntry[]
+  impressions        Impression[]
+  userKey            UserKey?
+  nodes              Node[]
+  edges              Edge[]
+  sessions           Session[]
+  assets             Asset[]
+  ownedMapShares     MapShare[]       @relation("MapShareOwner")
+  receivedMapShares  MapShare[]       @relation("MapShareRecipient")
 }
 
 model Account {
@@ -42,17 +76,46 @@ model Account {
   @@unique([provider, providerAccountId])
 }
 
-model Map {
+model UserKey {
   id                 String   @id @default(cuid())
+  userId             String   @unique
+  wrappedMasterKey   String
+  kmsWrappedMasterKey String?
+  recoveryKeyHash    String?
+  keyVersion         Int      @default(1)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Map {
+  id                 String         @id @default(cuid())
   userId             String
   title              String
   nodes              Json
   edges              Json
   sidebarImpressions Json
   thumbnail          String? // Base64 encoded thumbnail
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
-  user               User     @relation(fields: [userId], references: [id])
+  isSample           Boolean        @default(false)
+  // Encrypted title/description payload (additive; plaintext title kept for current routes)
+  wrappedMapKey      String?
+  ciphertext         String?
+  iv                 String?
+  keyVersion         Int?
+  schemaVersion      Int            @default(1)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  user               User           @relation(fields: [userId], references: [id])
+  mapNodes           Node[]
+  mapEdges           Edge[]
+  journalEntries     JournalEntry[]
+  sessions           Session[]
+  assets             Asset[]
+  shares             MapShare[]
+
+  @@index([userId])
 }
 
 model Tag {
@@ -73,6 +136,7 @@ model Part {
   userId String
   user   User   @relation(fields: [userId], references: [id])
 
+  // Legacy plaintext fields — kept for current routes until PR 2/3 migration
   title                   String
   name                    String
   image                   String?
@@ -86,9 +150,18 @@ model Part {
   customImpressionBuckets Json? // Store custom impression buckets as JSON
   impressions             Impression[]   @relation("PartImpressions")
   journalEntries          JournalEntry[] @relation("PartJournalEntries")
+  nodes                   Node[]
+
+  // Encrypted Parts Bank payload (additive)
+  ciphertext    String?
+  iv            String?
+  keyVersion    Int?
+  schemaVersion Int      @default(1)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
 
 model Conflict {
@@ -104,6 +177,53 @@ model Conflict {
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
   JournalEntry JournalEntry[]
+}
+
+model Node {
+  id            String   @id @default(cuid())
+  mapId         String
+  userId        String
+  kind          NodeKind
+  partId        String?
+  ciphertext    String
+  iv            String
+  keyVersion    Int      @default(1)
+  schemaVersion Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  map         Map       @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  part        Part?     @relation(fields: [partId], references: [id], onDelete: SetNull)
+  sourceEdges Edge[]    @relation("EdgeSource")
+  targetEdges Edge[]    @relation("EdgeTarget")
+  sessions    Session[]
+
+  @@index([userId])
+  @@index([mapId])
+  @@index([partId])
+}
+
+model Edge {
+  id           String   @id @default(cuid())
+  mapId        String
+  userId       String
+  sourceNodeId String
+  targetNodeId String
+  sourceHandle String?
+  targetHandle String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  map        Map  @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceNode Node @relation("EdgeSource", fields: [sourceNodeId], references: [id], onDelete: Cascade)
+  targetNode Node @relation("EdgeTarget", fields: [targetNodeId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([mapId])
+  @@index([sourceNodeId])
+  @@index([targetNodeId])
 }
 
 model JournalEntry {
@@ -124,14 +244,24 @@ model JournalEntry {
   conflictId String?
   conflict   Conflict? @relation(fields: [conflictId], references: [id])
 
-  nodeId String? // Optional: linked to a node if not global
+  mapId  String?
+  map    Map?    @relation(fields: [mapId], references: [id], onDelete: SetNull)
+  // Canvas / React Flow node id (plain string — not FK to encrypted Node table)
+  nodeId String?
   partId String? // Optional: linked to a specific part
   part   Part?   @relation("PartJournalEntries", fields: [partId], references: [id])
+
+  // Encrypted journal payload (additive; plaintext content* kept for current routes)
+  ciphertext    String?
+  iv            String?
+  keyVersion    Int?
+  schemaVersion Int     @default(1)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([userId])
+  @@index([mapId])
   @@index([nodeId])
   @@index([partId])
   @@index([contentText]) // Index for text search
@@ -151,4 +281,72 @@ model Impression {
 
   createdAt DateTime @default(now())
   partId    String?
+}
+
+/// Polymorphic AI and guided onboarding container (not NextAuth sessions).
+model Session {
+  id            String   @id @default(cuid())
+  userId        String
+  mapId         String?
+  nodeId        String?
+  kind          String
+  status        String
+  ciphertext    String
+  iv            String
+  keyVersion    Int      @default(1)
+  schemaVersion Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  map  Map?  @relation(fields: [mapId], references: [id], onDelete: SetNull)
+  node Node? @relation(fields: [nodeId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([mapId])
+  @@index([nodeId])
+}
+
+model Asset {
+  id            String    @id @default(cuid())
+  userId        String
+  mapId         String?
+  kind          AssetKind
+  storageKey    String
+  mimeType      String
+  wrappedFileKey String
+  iv            String
+  keyVersion    Int       @default(1)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  map  Map?  @relation(fields: [mapId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([mapId])
+}
+
+model MapShare {
+  id                      String       @id @default(cuid())
+  mapId                   String
+  ownerUserId             String
+  sharedWithUserId        String?
+  shareTokenHash          String?
+  role                    MapShareRole
+  wrappedMapKey           String
+  partsSnapshotCiphertext String?
+  revokedAt               DateTime?
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+
+  map            Map  @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  owner          User @relation("MapShareOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  sharedWithUser User? @relation("MapShareRecipient", fields: [sharedWithUserId], references: [id], onDelete: SetNull)
+
+  @@index([mapId])
+  @@index([ownerUserId])
+  @@index([sharedWithUserId])
+  @@index([shareTokenHash])
+  @@unique([mapId, sharedWithUserId])
 }
