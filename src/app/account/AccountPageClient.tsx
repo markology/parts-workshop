@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import PageLoader from "@/components/PageLoader";
 import PageHeader from "@/components/PageHeader";
+import PrivacyEncryptionSection from "@/components/PrivacyEncryptionSection";
 
 type AccountUser = {
   id: string;
@@ -375,6 +376,8 @@ const AccountPageClient = () => {
                 </p>
               </div>
             </div>
+
+            <PrivacyEncryptionSection hasPassword={hasPassword} />
           </div>
 
           <div className="space-y-6">

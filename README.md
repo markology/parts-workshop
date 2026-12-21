@@ -70,3 +70,7 @@ That removes the Docker volume, brings Postgres back, migrates, and re-seeds. Yo
 | AI features fail | Expected without `OPENAI_API_KEY` — add a key to `.env` only if you need them |
 
 See `.env.example` for every variable and which ones are required locally.
+
+### Encryption (local)
+
+`setup:local` ensures a `VAULT_KMS_KEY` is present so Tier 1 Standard encryption works without AWS. Account → **Privacy & Encryption** shows the current vault tier and the opt-in Zero-Knowledge Vault flow. Never commit real KMS keys.
