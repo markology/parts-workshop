@@ -32,7 +32,15 @@ export default async function handler(
     if (error instanceof KeyServiceError) {
       return res.status(error.status).json({ error: error.message });
     }
+    const message =
+      error instanceof Error ? error.message : "Failed to load key bundle";
     console.error("Failed to load key bundle");
-    return res.status(500).json({ error: "Failed to load key bundle" });
+    // Surface config errors (e.g. missing KMS) in local/dev so the UI can retry meaningfully.
+    const expose =
+      process.env.NODE_ENV !== "production" ||
+      message.includes("VAULT_KMS_KEY");
+    return res.status(500).json({
+      error: expose ? message : "Failed to load key bundle",
+    });
   }
 }

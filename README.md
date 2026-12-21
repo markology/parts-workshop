@@ -73,4 +73,4 @@ See `.env.example` for every variable and which ones are required locally.
 
 ### Encryption (local)
 
-`setup:local` ensures a `VAULT_KMS_KEY` is present so Tier 1 Standard encryption works without AWS. Account → **Privacy & Encryption** shows the current vault tier and the opt-in Zero-Knowledge Vault flow. Never commit real KMS keys.
+`setup:local` ensures a `VAULT_KMS_KEY` is present so Tier 1 Standard encryption works without AWS. If an older local `.env` is missing that key, local/dev falls back to `NEXTAUTH_SECRET` automatically — no re-run of setup required after pulling. Account → **Privacy & Encryption** shows the current vault tier and the opt-in Zero-Knowledge Vault flow. Never commit real KMS keys.

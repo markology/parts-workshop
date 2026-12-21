@@ -41,6 +41,7 @@ import {
 import {
   LocalEnvKmsProvider,
   resetKmsProviderForTests,
+  resolveLocalKmsSecret,
   setKmsProviderForTests,
 } from "./kms";
 import {
@@ -236,6 +237,67 @@ describe("local KMS", () => {
     const wrapped = await kms.wrapKey(raw);
     const unwrapped = await kms.unwrapKey(wrapped);
     expect(Buffer.from(unwrapped).equals(Buffer.from(raw))).toBe(true);
+  });
+
+  it("falls back to NEXTAUTH_SECRET when VAULT_KMS_KEY is unset (local/dev)", () => {
+    expect(
+      resolveLocalKmsSecret(null, {
+        nodeEnv: "development",
+        nextAuthSecret: "local-dev-secret-change-me-not-for-production",
+      })
+    ).toBe("local-dev-secret-change-me-not-for-production");
+    expect(
+      resolveLocalKmsSecret("", {
+        nodeEnv: "development",
+        nextAuthSecret: "local-dev-secret-change-me-not-for-production",
+      })
+    ).toBe("local-dev-secret-change-me-not-for-production");
+  });
+
+  it("requires VAULT_KMS_KEY in production", () => {
+    expect(() =>
+      resolveLocalKmsSecret(null, { nodeEnv: "production" })
+    ).toThrow(/VAULT_KMS_KEY/);
+  });
+
+  it("auto-inits Standard keys when VAULT_KMS_KEY is missing (Mark's existing .env)", async () => {
+    const prevVault = process.env.VAULT_KMS_KEY;
+    const prevAuth = process.env.NEXTAUTH_SECRET;
+    delete process.env.VAULT_KMS_KEY;
+    process.env.NEXTAUTH_SECRET =
+      prevAuth || "local-dev-secret-change-me-not-for-production";
+    resetKmsProviderForTests();
+
+    try {
+      await db.userKey.deleteMany({ where: { userId: cryptoUserId } });
+      await db.user.update({
+        where: { id: cryptoUserId },
+        data: { vaultTier: VaultTier.STANDARD },
+      });
+
+      // Provider with empty VAULT_KMS_KEY must use NEXTAUTH_SECRET fallback
+      setKmsProviderForTests(new LocalEnvKmsProvider(""));
+
+      const bundle = await getOrInitKeyBundle(db, cryptoUserId);
+      expect(bundle.vaultTier).toBe(VaultTier.STANDARD);
+      expect(bundle.masterKeyBase64).toBeTruthy();
+      expect(bundle.hasKmsWrap).toBe(true);
+
+      // Round-trip: missing-key path must still unlock the same wrap
+      resetKmsProviderForTests();
+      setKmsProviderForTests(new LocalEnvKmsProvider(""));
+      const again = await getOrInitKeyBundle(db, cryptoUserId);
+      expect(again.masterKeyBase64).toBe(bundle.masterKeyBase64);
+    } finally {
+      if (prevVault === undefined) delete process.env.VAULT_KMS_KEY;
+      else process.env.VAULT_KMS_KEY = prevVault;
+      if (prevAuth === undefined) delete process.env.NEXTAUTH_SECRET;
+      else process.env.NEXTAUTH_SECRET = prevAuth;
+      resetKmsProviderForTests();
+      setKmsProviderForTests(
+        new LocalEnvKmsProvider(process.env.VAULT_KMS_KEY || undefined)
+      );
+    }
   });
 });
 

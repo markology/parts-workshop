@@ -21,20 +21,61 @@ export interface KmsProvider {
 
 const subtle = webcrypto.subtle;
 
+export type ResolveLocalKmsSecretOptions = {
+  /** Override NODE_ENV for tests. */
+  nodeEnv?: string;
+  /** Override VAULT_KMS_PROVIDER for tests. */
+  provider?: string;
+  /** Override NEXTAUTH_SECRET fallback for tests. */
+  nextAuthSecret?: string;
+};
+
+/**
+ * Resolve the local KMS secret.
+ * Prefer VAULT_KMS_KEY. In non-production, fall back to NEXTAUTH_SECRET (already
+ * present after PR #4 setup:local) so existing .env files keep working without
+ * a re-run of setup. Production always requires an explicit VAULT_KMS_KEY.
+ */
+export function resolveLocalKmsSecret(
+  /**
+   * Explicit secret. `undefined` reads `VAULT_KMS_KEY` from env.
+   * Pass `null` or `""` to force the unset path (used by tests / LocalEnvKmsProvider("")).
+   */
+  explicit?: string | null,
+  options: ResolveLocalKmsSecretOptions = {}
+): string {
+  const source = explicit === undefined ? process.env.VAULT_KMS_KEY : explicit;
+  const trimmed = (source ?? "").trim();
+  if (trimmed) return trimmed;
+
+  const nodeEnv = options.nodeEnv ?? process.env.NODE_ENV;
+  const provider = options.provider ?? process.env.VAULT_KMS_PROVIDER;
+  const requireExplicit = nodeEnv === "production" || provider === "aws";
+
+  if (requireExplicit) {
+    throw new Error(
+      "VAULT_KMS_KEY is not set. Set it in the host secret store (or .env) before running in production."
+    );
+  }
+
+  const fallback =
+    (options.nextAuthSecret ?? process.env.NEXTAUTH_SECRET ?? "").trim() ||
+    "parts-studio-local-dev-kms-v1";
+  return fallback;
+}
+
 /**
  * Local-dev / self-hosted KMS backed by VAULT_KMS_KEY.
  * Accepts a base64 32-byte key, or any string (HKDF-SHA256 derived to 256 bits).
+ * When VAULT_KMS_KEY is missing in local/dev/test, falls back via resolveLocalKmsSecret.
  */
 export class LocalEnvKmsProvider implements KmsProvider {
   private kekPromise: Promise<CryptoKey>;
 
-  constructor(secret: string = process.env.VAULT_KMS_KEY ?? "") {
-    if (!secret) {
-      throw new Error(
-        "VAULT_KMS_KEY is not set. Add it to .env (see .env.example) or run pnpm setup:local."
-      );
-    }
-    this.kekPromise = importLocalKek(secret);
+  constructor(secret?: string | null) {
+    // undefined → read env; "" / null → force local-dev fallback path
+    const resolved = resolveLocalKmsSecret(secret);
+    this.kekPromise = importLocalKek(resolved);
   }
 
   async wrapKey(rawKeyBytes: Uint8Array): Promise<string> {

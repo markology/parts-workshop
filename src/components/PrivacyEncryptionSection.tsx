@@ -44,6 +44,7 @@ type Step = "idle" | "confirm" | "show-recovery" | "regenerate";
 const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
   const [loading, setLoading] = useState(true);
   const [bundle, setBundle] = useState<KeyBundle | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("idle");
   const [busy, setBusy] = useState(false);
 
@@ -54,31 +55,41 @@ const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const loadBundle = useCallback(async () => {
+  const applyBundle = useCallback(async (data: KeyBundle) => {
+    setBundle(data);
+    setLoadError(null);
+    if (data.vaultTier === "STANDARD" && data.masterKeyBase64) {
+      const key = await importMasterKeyFromBase64(data.masterKeyBase64, true);
+      setMasterKey(key);
+    }
+  }, []);
+
+  const loadBundle = useCallback(async (): Promise<KeyBundle | null> => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await fetch("/api/keys");
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Failed to load encryption settings");
       }
-      setBundle(data as KeyBundle);
-
-      if (data.vaultTier === "STANDARD" && data.masterKeyBase64) {
-        const key = await importMasterKeyFromBase64(data.masterKeyBase64, true);
-        setMasterKey(key);
-      }
+      const next = data as KeyBundle;
+      await applyBundle(next);
+      return next;
     } catch (error) {
       console.error(error);
-      toast.error(
+      const message =
         error instanceof Error
           ? error.message
-          : "Could not load encryption settings"
-      );
+          : "Could not load encryption settings";
+      setBundle(null);
+      setLoadError(message);
+      toast.error(message);
+      return null;
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyBundle]);
 
   useEffect(() => {
     loadBundle();
@@ -97,17 +108,25 @@ const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
     setStep("idle");
   };
 
-  const startUpgrade = () => {
+  const startUpgrade = async () => {
+    // Ensure Standard master key is provisioned/unlocked before showing the form
+    // (covers failed first load and sessions opened before keys were ready).
+    let next = bundle;
+    if (!next?.masterKeyBase64) {
+      next = await loadBundle();
+    }
+    if (!next?.masterKeyBase64) {
+      toast.error(
+        "Master key is not available. Check that encryption keys can load, then try again."
+      );
+      return;
+    }
     setStep("confirm");
     setAckSaved(false);
     setRecoveryKey(null);
   };
 
   const handleEnableZeroKnowledge = async () => {
-    if (!bundle?.masterKeyBase64) {
-      toast.error("Master key is not available. Refresh and try again.");
-      return;
-    }
     if (passphrase.length < 8) {
       toast.error("Vault passphrase must be at least 8 characters.");
       return;
@@ -123,8 +142,19 @@ const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
 
     setBusy(true);
     try {
+      let masterKeyBase64 = bundle?.masterKeyBase64 ?? null;
+      if (!masterKeyBase64) {
+        const refreshed = await loadBundle();
+        masterKeyBase64 = refreshed?.masterKeyBase64 ?? null;
+      }
+      if (!masterKeyBase64) {
+        throw new Error(
+          "Master key is not available. Encryption keys failed to unlock — retry after the page loads successfully."
+        );
+      }
+
       const prepared = await prepareZeroKnowledgeUpgrade(
-        bundle.masterKeyBase64,
+        masterKeyBase64,
         passphrase
       );
 
@@ -257,6 +287,9 @@ const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
   }
 
   const isZk = bundle?.vaultTier === "ZERO_KNOWLEDGE";
+  const standardReady =
+    bundle?.vaultTier === "STANDARD" && Boolean(bundle.masterKeyBase64);
+  const keysUnavailable = Boolean(loadError) || (!isZk && !standardReady);
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#212529] p-6 shadow-sm">
@@ -272,38 +305,58 @@ const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
         </div>
       </div>
 
-      <div className="mt-6 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#272b2f] p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            {isZk ? (
-              <ShieldCheck className="mt-0.5 h-5 w-5 text-emerald-500" />
-            ) : (
-              <Lock className="mt-0.5 h-5 w-5 text-sky-500" />
-            )}
-            <div>
-              <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                {isZk ? "Zero-Knowledge Vault" : "Standard Encryption"}
-              </p>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                {isZk
-                  ? "Only you can unlock your data. Parts Studio holds ciphertext and wrapped keys — never your passphrase or recovery key."
-                  : "Maps are encrypted with keys protected by our key service. Seamless by default — no extra unlock step."}
-              </p>
-            </div>
-          </div>
-          <span
-            className={`inline-flex shrink-0 items-center rounded-lg px-3 py-1 text-xs font-medium ${
-              isZk
-                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-                : "bg-sky-100 text-sky-800 dark:bg-sky-950/40 dark:text-sky-300"
-            }`}
+      {keysUnavailable ? (
+        <div className="mt-6 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-950/20 p-4">
+          <p className="text-sm font-semibold text-slate-900 dark:text-white">
+            Encryption keys could not be unlocked
+          </p>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            {loadError ||
+              "Standard encryption master key is missing. Retry to auto-provision your key bundle."}
+          </p>
+          <button
+            type="button"
+            onClick={() => loadBundle()}
+            className="mt-4 inline-flex items-center gap-2 rounded-lg bg-white dark:bg-[#2a2e32] hover:bg-slate-50 dark:hover:bg-[#1e2125] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 px-4 py-2 text-sm font-medium transition"
           >
-            {isZk ? "Zero-Knowledge" : "Standard"}
-          </span>
+            <Loader2 className="h-4 w-4" />
+            Retry
+          </button>
         </div>
-      </div>
+      ) : (
+        <div className="mt-6 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#272b2f] p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              {isZk ? (
+                <ShieldCheck className="mt-0.5 h-5 w-5 text-emerald-500" />
+              ) : (
+                <Lock className="mt-0.5 h-5 w-5 text-sky-500" />
+              )}
+              <div>
+                <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                  {isZk ? "Zero-Knowledge Vault" : "Standard Encryption"}
+                </p>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                  {isZk
+                    ? "Only you can unlock your data. Parts Studio holds ciphertext and wrapped keys — never your passphrase or recovery key."
+                    : "Maps are encrypted with keys protected by our key service. Seamless by default — no extra unlock step."}
+                </p>
+              </div>
+            </div>
+            <span
+              className={`inline-flex shrink-0 items-center rounded-lg px-3 py-1 text-xs font-medium ${
+                isZk
+                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  : "bg-sky-100 text-sky-800 dark:bg-sky-950/40 dark:text-sky-300"
+              }`}
+            >
+              {isZk ? "Zero-Knowledge" : "Standard"}
+            </span>
+          </div>
+        </div>
+      )}
 
-      {!isZk && step === "idle" && (
+      {!keysUnavailable && !isZk && step === "idle" && (
         <div className="mt-6 space-y-4">
           <p className="text-sm text-slate-600 dark:text-slate-400">
             Opt in to Zero-Knowledge Vault when you want encryption keys that
@@ -321,7 +374,7 @@ const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
         </div>
       )}
 
-      {!isZk && step === "confirm" && (
+      {!keysUnavailable && !isZk && step === "confirm" && (
         <div className="mt-6 space-y-4 border-t border-slate-200 dark:border-white/10 pt-6">
           <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
             Enable Zero-Knowledge Vault
