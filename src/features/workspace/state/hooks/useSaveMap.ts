@@ -30,6 +30,11 @@ export const useSaveMap = () => {
         ...previous,
         ...data,
       });
+      if (Array.isArray(data.nodes)) {
+        useWorkingStore.getState().setState({
+          nodes: data.nodes as never,
+        });
+      }
     },
   });
 };

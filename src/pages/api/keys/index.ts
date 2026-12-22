@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import {
   getOrInitKeyBundle,
   KeyServiceError,
+  storeWrappedPartsBankKey,
 } from "@/lib/crypto/keyService";
 
 /**
@@ -16,18 +17,31 @@ export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
-  if (req.method !== "GET") {
-    return res.status(405).json({ error: "Method not allowed" });
-  }
-
   const session = await getServerSession(req, res, authOptions);
   if (!session?.user?.id) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
   try {
-    const bundle = await getOrInitKeyBundle(prisma, session.user.id);
-    return res.status(200).json(bundle);
+    if (req.method === "GET") {
+      const bundle = await getOrInitKeyBundle(prisma, session.user.id);
+      return res.status(200).json(bundle);
+    }
+
+    if (req.method === "PUT") {
+      const wrappedPartsBankKey =
+        typeof req.body?.wrappedPartsBankKey === "string"
+          ? req.body.wrappedPartsBankKey
+          : "";
+      const bundle = await storeWrappedPartsBankKey(
+        prisma,
+        session.user.id,
+        wrappedPartsBankKey
+      );
+      return res.status(200).json(bundle);
+    }
+
+    return res.status(405).json({ error: "Method not allowed" });
   } catch (error) {
     if (error instanceof KeyServiceError) {
       return res.status(error.status).json({ error: error.message });

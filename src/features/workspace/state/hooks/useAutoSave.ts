@@ -58,6 +58,12 @@ export const useAutoSave = () => {
         edges: edges as never,
         sidebarImpressions,
         workspaceBgColor,
+      }).then((saved) => {
+        if (Array.isArray(saved.nodes)) {
+          useWorkingStore.getState().setState({
+            nodes: saved.nodes as never,
+          });
+        }
       });
     };
     window.addEventListener("beforeunload", handleBeforeUnload);

@@ -5,6 +5,7 @@ import { DalNotFoundError } from "./errors";
 export type UserKeyCreateInput = {
   wrappedMasterKey: string;
   kmsWrappedMasterKey?: string | null;
+  wrappedPartsBankKey?: string | null;
   recoveryKeyHash?: string | null;
   keyVersion?: number;
 };
@@ -12,6 +13,7 @@ export type UserKeyCreateInput = {
 export type UserKeyUpdateInput = {
   wrappedMasterKey?: string;
   kmsWrappedMasterKey?: string | null;
+  wrappedPartsBankKey?: string | null;
   recoveryKeyHash?: string | null;
   keyVersion?: number;
 };
@@ -37,6 +39,7 @@ export async function upsertUserKey(
     userId,
     wrappedMasterKey: data.wrappedMasterKey,
     kmsWrappedMasterKey: data.kmsWrappedMasterKey ?? null,
+    wrappedPartsBankKey: data.wrappedPartsBankKey ?? null,
     recoveryKeyHash: data.recoveryKeyHash ?? null,
     keyVersion: data.keyVersion ?? 1,
   };
@@ -49,8 +52,44 @@ export async function upsertUserKey(
       kmsWrappedMasterKey: payload.kmsWrappedMasterKey,
       recoveryKeyHash: payload.recoveryKeyHash,
       keyVersion: payload.keyVersion,
+      ...(data.wrappedPartsBankKey !== undefined
+        ? { wrappedPartsBankKey: data.wrappedPartsBankKey }
+        : {}),
     },
   });
+}
+
+/**
+ * Store the AES-KW wrapped Parts Bank DEK. First writer wins so two tabs
+ * cannot replace a key that already encrypts bank rows.
+ */
+export async function setWrappedPartsBankKeyIfAbsent(
+  db: PrismaClient,
+  actorUserId: string,
+  userId: string,
+  wrappedPartsBankKey: string
+): Promise<UserKey> {
+  assertOwner(actorUserId, userId, "Cannot write another user's key material");
+
+  const existing = await db.userKey.findUnique({ where: { userId } });
+  if (!existing) {
+    throw new DalNotFoundError("UserKey not found");
+  }
+  if (existing.wrappedPartsBankKey) {
+    return existing;
+  }
+
+  const updated = await db.userKey.updateMany({
+    where: { userId, wrappedPartsBankKey: null },
+    data: { wrappedPartsBankKey },
+  });
+
+  const record = await db.userKey.findUnique({ where: { userId } });
+  if (!record) {
+    throw new DalNotFoundError("UserKey not found");
+  }
+  void updated;
+  return record;
 }
 
 export async function updateUserKey(

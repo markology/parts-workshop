@@ -4,6 +4,7 @@
  */
 
 let masterKey: CryptoKey | null = null;
+let partsBankDek: CryptoKey | null = null;
 const mapDekByMapId = new Map<string, CryptoKey>();
 
 /** Store the unlocked User Master Key for this browser session. */
@@ -27,9 +28,18 @@ export function getMapDek(mapId: string): CryptoKey | null {
   return mapDekByMapId.get(mapId) ?? null;
 }
 
+export function setPartsBankDek(dek: CryptoKey): void {
+  partsBankDek = dek;
+}
+
+export function getPartsBankDek(): CryptoKey | null {
+  return partsBankDek;
+}
+
 /** Clear all in-memory keys (logout / lock vault). */
 export function clearKeys(): void {
   masterKey = null;
+  partsBankDek = null;
   mapDekByMapId.clear();
 }
 

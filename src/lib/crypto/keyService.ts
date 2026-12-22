@@ -25,6 +25,8 @@ export type KeyBundleResponse = {
   hasRecoveryKey: boolean;
   /** True when KMS still holds a wrap (STANDARD). Becomes false after ZK upgrade. */
   hasKmsWrap: boolean;
+  /** AES-KW wrap of the per-user Parts Bank DEK. Ciphertext only. */
+  wrappedPartsBankKey: string | null;
 };
 
 /**
@@ -93,7 +95,34 @@ async function toBundleResponse(
     wrappedMasterKey: record.wrappedMasterKey,
     hasRecoveryKey: Boolean(record.recoveryKeyHash),
     hasKmsWrap: Boolean(record.kmsWrappedMasterKey),
+    wrappedPartsBankKey: record.wrappedPartsBankKey ?? null,
   };
+}
+
+export async function storeWrappedPartsBankKey(
+  db: PrismaClient,
+  userId: string,
+  wrappedPartsBankKey: string
+): Promise<KeyBundleResponse> {
+  if (!wrappedPartsBankKey || wrappedPartsBankKey.length < 16) {
+    throw new KeyServiceError("wrappedPartsBankKey is required", 400);
+  }
+
+  await getOrInitKeyBundle(db, userId);
+  const record = await userKeys.setWrappedPartsBankKeyIfAbsent(
+    db,
+    userId,
+    userId,
+    wrappedPartsBankKey
+  );
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { vaultTier: true },
+  });
+  if (!user) {
+    throw new KeyServiceError("User not found", 404);
+  }
+  return toBundleResponse(user.vaultTier, record);
 }
 
 export type UpgradeZeroKnowledgeInput = {

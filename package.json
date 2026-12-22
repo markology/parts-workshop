@@ -13,6 +13,7 @@
     "test:dal": "vitest run src/lib/dal",
     "test:crypto": "vitest run src/lib/crypto",
     "test:adapter": "vitest run src/lib/canvasAdapter",
+    "test:parts-bank": "vitest run src/lib/partsBank",
     "migrate:journal-types": "npx tsx scripts/migrate-journal-types.ts",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",

@@ -9,6 +9,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import OnboardingModal from "@/components/OboardingModal";
 import { createEmptyImpressionGroups } from "../state/stores/useWorkingStore";
 import FloatingActionButtons from "./FloatingActionButtons";
+import PartsBankDrawer from "./PartsBankDrawer";
 import PartInput from "./SideBar/PartInput";
 import ImpressionInput from "./SideBar/Impressions/ImpressionInput";
 import FeedbackForm from "@/components/FeedbackForm";
@@ -667,6 +668,7 @@ export default function CanvasClient({
       {showOnboarding && <OnboardingModal />}
       {/* <TourOverlay /> */}
       <FloatingActionButtons />
+      <PartsBankDrawer />
       <Canvas />
       <PartDetailPanel />
 

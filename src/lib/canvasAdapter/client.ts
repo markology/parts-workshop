@@ -26,6 +26,7 @@ import type {
   EncryptedCanvasRead,
   EncryptedCanvasWrite,
 } from "./types";
+import { syncSnapshotPartsToBank } from "@/lib/partsBank/client";
 
 export class VaultLockedError extends Error {
   constructor() {
@@ -253,9 +254,16 @@ export async function saveCanvasMap(
   };
   rememberMapTitle(mapId, snapshotWithTitle.title);
 
+  let snapshotToSave = snapshotWithTitle;
+  try {
+    snapshotToSave = await syncSnapshotPartsToBank(snapshotWithTitle);
+  } catch {
+    snapshotToSave = snapshotWithTitle;
+  }
+
   const encrypted = await encryptSnapshotForMap(
     mapId,
-    snapshotWithTitle,
+    snapshotToSave,
     wrapped
   );
   rememberWrappedMapKey(mapId, encrypted.wrappedMapKey);
@@ -268,7 +276,7 @@ export async function saveCanvasMap(
     throw new Error("Failed to save map");
   }
 
-  return { id: mapId, ...snapshotWithTitle };
+  return { id: mapId, ...snapshotToSave };
 }
 
 export async function createCanvasMap(

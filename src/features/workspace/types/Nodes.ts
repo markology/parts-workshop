@@ -11,6 +11,8 @@ export type PartType = "manager" | "firefighter" | "exile" | "custom";
 
 export interface PartNodeData extends BaseNodeData {
   type: "partData";
+  /** User-level Parts Bank id when this node is linked to a saved profile. */
+  partId?: string;
   label: string;
   name: string;
   image?: string;
@@ -57,6 +59,7 @@ export type ImpressionNode = Node<BaseNodeData> & {
 
 export type PartNode = Node<PartNodeData> & {
   type: "part";
+  partId?: string;
 };
 
 export type TensionNode = Node<TensionNodeData> & {
