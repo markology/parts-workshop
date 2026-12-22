@@ -33,6 +33,14 @@ import {
 } from "./canonical";
 import { filterAndSortPartsBank } from "./sort";
 import { fullImportPart, lightImportPart } from "./import";
+import {
+  fadePartPayload,
+  mergePartPayloads,
+  restorePartPayload,
+  shiftPartPayload,
+  splitPartPayloads,
+} from "./transform";
+import { buildWorkspaceSnapshotFromBankParts } from "./workspace";
 import type { DecryptedPartsBankEntry } from "./types";
 import type { PartsBankPayload } from "./types";
 import type { CanvasSnapshot } from "@/lib/canvasAdapter/types";
@@ -438,6 +446,8 @@ describe("Canonical Parts Bank auto-save", () => {
         partId: "canonical-bank-1",
         appearanceCount: 1,
         mapIds: ["map-1"],
+        status: "ACTIVE",
+        fadedAt: null,
         updatedAt: "2026-12-22T00:00:00.000Z",
       },
     ];
@@ -472,6 +482,8 @@ describe("Canonical Parts Bank auto-save", () => {
         partId: "canonical-bank-1",
         appearanceCount: 1,
         mapIds: ["map-1"],
+        status: "ACTIVE",
+        fadedAt: null,
         updatedAt: "2026-12-22T00:00:00.000Z",
       },
     ];
@@ -559,6 +571,8 @@ describe("Parts Bank usage count and sorting", () => {
       partId: "z",
       appearanceCount: 1,
       mapIds: ["map-z"],
+      status: "ACTIVE",
+      fadedAt: null,
       updatedAt: "2026-12-20T00:00:00.000Z",
     },
     {
@@ -567,6 +581,8 @@ describe("Parts Bank usage count and sorting", () => {
       partId: "a",
       appearanceCount: 3,
       mapIds: ["map-a", "map-b", "map-c"],
+      status: "ACTIVE",
+      fadedAt: null,
       updatedAt: "2026-12-21T00:00:00.000Z",
     },
     {
@@ -575,6 +591,8 @@ describe("Parts Bank usage count and sorting", () => {
       partId: "b",
       appearanceCount: 3,
       mapIds: ["map-d", "map-e", "map-f"],
+      status: "ACTIVE",
+      fadedAt: null,
       updatedAt: "2026-12-22T00:00:00.000Z",
     },
   ];
@@ -607,6 +625,8 @@ describe("Parts Bank usage count and sorting", () => {
       partId: "keep-me",
       appearanceCount: 1,
       mapIds: ["map-1"],
+      status: "ACTIVE",
+      fadedAt: null,
       updatedAt: "2026-12-22T00:00:00.000Z",
     };
     const orphan: DecryptedPartsBankEntry = {
@@ -614,6 +634,8 @@ describe("Parts Bank usage count and sorting", () => {
       partId: "drop-me",
       appearanceCount: 0,
       mapIds: [],
+      status: "ACTIVE",
+      fadedAt: null,
       updatedAt: "2026-12-21T00:00:00.000Z",
     };
     expect(zeroMapDuplicateBankIds([richer, orphan])).toEqual(["drop-me"]);
@@ -626,5 +648,307 @@ describe("Parts Bank usage count and sorting", () => {
     expect(
       filterAndSortPartsBank(entries, "alp", "recent").map((e) => e.partId)
     ).toEqual(["a"]);
+  });
+});
+
+const SENTINEL_NOTE = "SENTINEL_TRANSFORM_NOTE_ZX9Q_NEVER_PLAINTEXT";
+const SENTINEL_HISTORY = "SENTINEL_TRANSFORM_HISTORY_ZX9Q_NEVER_PLAINTEXT";
+
+describe("Start a workspace from Parts Bank", () => {
+  it("pre-populates Light and Full imports with the same canonical bank ids", async () => {
+    const { dek } = await ownerBankDek();
+    const first = await createEncryptedBankPart(
+      db,
+      ownerId,
+      await encryptPayload(
+        { ...samplePayload(), name: "Light Source", label: "Light Source" },
+        dek
+      )
+    );
+    const second = await createEncryptedBankPart(
+      db,
+      ownerId,
+      await encryptPayload(
+        {
+          ...samplePayload(),
+          name: "Full Source",
+          label: "Full Source",
+          partType: "exile",
+        },
+        dek
+      )
+    );
+
+    const entries: DecryptedPartsBankEntry[] = [
+      {
+        ...samplePayload(),
+        name: "Light Source",
+        label: "Light Source",
+        partId: first.id,
+        appearanceCount: 0,
+        mapIds: [],
+        status: "ACTIVE",
+        fadedAt: null,
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        ...samplePayload(),
+        name: "Full Source",
+        label: "Full Source",
+        partType: "exile",
+        partId: second.id,
+        appearanceCount: 0,
+        mapIds: [],
+        status: "ACTIVE",
+        fadedAt: null,
+        updatedAt: new Date().toISOString(),
+      },
+    ];
+
+    const lightSnapshot = buildWorkspaceSnapshotFromBankParts(entries, "light");
+    const fullSnapshot = buildWorkspaceSnapshotFromBankParts(entries, "full");
+    expect(lightSnapshot.nodes).toHaveLength(2);
+    expect(lightSnapshot.nodes[0]?.partId).toBe(first.id);
+    expect(lightSnapshot.nodes[1]?.partId).toBe(second.id);
+    expect(lightSnapshot.nodes[0]?.data?.scratchpad).toBe("");
+    expect(fullSnapshot.nodes[0]?.data?.scratchpad).toBe(SENTINEL_SCRATCHPAD);
+
+    const masterKey = await generateMasterKey(true);
+    const mapDek = await generateMapDek(true);
+    const wrappedMapKey = await wrapMapDek(mapDek, masterKey);
+    const encryptedLight = await encryptCanvasSnapshot(
+      lightSnapshot,
+      mapDek,
+      wrappedMapKey
+    );
+    expect(encryptedLight.nodes.map((node) => node.bankPartId).sort()).toEqual(
+      [first.id, second.id].sort()
+    );
+    const created = await createEncryptedMap(db, ownerId, encryptedLight);
+    await persistEncryptedCanvas(db, ownerId, created.id, encryptedLight);
+    const nodes = await db.node.findMany({ where: { mapId: created.id } });
+    expect(nodes.map((node) => node.bankPartId).sort()).toEqual(
+      [first.id, second.id].sort()
+    );
+  });
+});
+
+describe("Parts Bank transformations", () => {
+  it("records a Shift / Rename in encrypted history", async () => {
+    const { dek } = await ownerBankDek();
+    const created = await createEncryptedBankPart(
+      db,
+      ownerId,
+      await encryptPayload(samplePayload(), dek)
+    );
+    const shifted = shiftPartPayload(samplePayload(), {
+      name: "Gentle Guide",
+      partType: "custom",
+      customPartType: "ally",
+      note: SENTINEL_NOTE,
+    });
+    expect(shifted.history?.[0]?.summary).toContain("Shifted role from");
+    expect(shifted.history?.[0]?.note).toBe(SENTINEL_NOTE);
+
+    await updateEncryptedBankPart(
+      db,
+      ownerId,
+      created.id,
+      await encryptPayload(shifted, dek)
+    );
+    const stored = await getEncryptedBankPart(db, ownerId, created.id);
+    const decrypted = await decryptPayload<PartsBankPayload>(
+      {
+        ciphertext: stored.ciphertext!,
+        iv: stored.iv!,
+        keyVersion: stored.keyVersion ?? 1,
+        schemaVersion: 1,
+      },
+      dek
+    );
+    expect(decrypted.name).toBe("Gentle Guide");
+    expect(decrypted.history?.[0]?.note).toBe(SENTINEL_NOTE);
+
+    const rows = await db.part.findMany({ where: { userId: ownerId } });
+    const persisted = JSON.stringify(rows);
+    expect(persisted).not.toContain(SENTINEL_NOTE);
+    expect(persisted).not.toContain("Gentle Guide");
+    expect(persisted).not.toContain("Shifted role from");
+  });
+
+  it("merges two parts into one active entry and leaves old map nodes intact", async () => {
+    const { dek } = await ownerBankDek();
+    const left = await createEncryptedBankPart(
+      db,
+      ownerId,
+      await encryptPayload(
+        { ...samplePayload(), name: "Inner Critic", label: "Inner Critic" },
+        dek
+      )
+    );
+    const right = await createEncryptedBankPart(
+      db,
+      ownerId,
+      await encryptPayload(
+        {
+          ...samplePayload(),
+          name: "Busy Protector",
+          label: "Busy Protector",
+          needs: ["rest", SENTINEL_NEED],
+        },
+        dek
+      )
+    );
+    const map = await persistMapWithBankPart("Merge map", "critic-node", left.id, {
+      name: "Inner Critic",
+      label: "Inner Critic",
+    });
+
+    const unified = mergePartPayloads(
+      [
+        { ...samplePayload(), name: "Inner Critic", label: "Inner Critic" },
+        {
+          ...samplePayload(),
+          name: "Busy Protector",
+          label: "Busy Protector",
+          needs: ["rest", SENTINEL_NEED],
+        },
+      ],
+      { name: "Steady Ally", partType: "custom", customPartType: "ally", note: SENTINEL_NOTE }
+    );
+    const created = await createEncryptedBankPart(
+      db,
+      ownerId,
+      await encryptPayload(unified, dek)
+    );
+    await updateEncryptedBankPart(db, ownerId, left.id, {
+      ...(await encryptPayload(samplePayload(), dek)),
+      status: "MERGED",
+    });
+    await updateEncryptedBankPart(db, ownerId, right.id, {
+      ...(await encryptPayload(samplePayload(), dek)),
+      status: "MERGED",
+    });
+
+    const listed = await listEncryptedBank(db, ownerId);
+    const active = listed.parts.filter((part) => part.status === "ACTIVE");
+    expect(active.map((part) => part.id)).toEqual([created.id]);
+    expect(listed.parts.filter((part) => part.status === "MERGED")).toHaveLength(2);
+
+    const node = await db.node.findFirst({ where: { mapId: map.id } });
+    expect(node?.bankPartId).toBe(left.id);
+    expect(node?.ciphertext).toBeTruthy();
+    expect(unified.needs).toEqual(expect.arrayContaining(["rest", SENTINEL_NEED]));
+    expect(unified.history?.[0]?.summary).toContain("Merged from");
+  });
+
+  it("splits one part into two active entries and leaves old map nodes intact", async () => {
+    const { dek } = await ownerBankDek();
+    const original = await createEncryptedBankPart(
+      db,
+      ownerId,
+      await encryptPayload(
+        { ...samplePayload(), name: "Young Exile", label: "Young Exile" },
+        dek
+      )
+    );
+    const map = await persistMapWithBankPart(
+      "Split map",
+      "exile-node",
+      original.id,
+      { name: "Young Exile", label: "Young Exile" }
+    );
+    const split = splitPartPayloads(
+      { ...samplePayload(), name: "Young Exile", label: "Young Exile" },
+      [
+        { name: "Tender Exile", partType: "exile" },
+        { name: "Brave Exile", partType: "exile" },
+      ],
+      SENTINEL_NOTE
+    );
+    const first = await createEncryptedBankPart(
+      db,
+      ownerId,
+      await encryptPayload(split.created[0]!, dek)
+    );
+    const second = await createEncryptedBankPart(
+      db,
+      ownerId,
+      await encryptPayload(split.created[1]!, dek)
+    );
+    await updateEncryptedBankPart(db, ownerId, original.id, {
+      ...(await encryptPayload(split.source, dek)),
+      status: "SPLIT",
+    });
+
+    const listed = await listEncryptedBank(db, ownerId);
+    expect(
+      listed.parts.filter((part) => part.status === "ACTIVE").map((part) => part.id).sort()
+    ).toEqual([first.id, second.id].sort());
+    expect(listed.parts.find((part) => part.id === original.id)?.status).toBe("SPLIT");
+
+    const node = await db.node.findFirst({ where: { mapId: map.id } });
+    expect(node?.bankPartId).toBe(original.id);
+    expect(split.created[0]?.history?.[0]?.summary).toContain("Split from");
+  });
+
+  it("fades a part into the Graveyard, restores it, then permanently deletes the bank row", async () => {
+    const { dek } = await ownerBankDek();
+    const created = await createEncryptedBankPart(
+      db,
+      ownerId,
+      await encryptPayload(
+        {
+          ...samplePayload(),
+          history: [
+            {
+              at: "2026-12-22T00:00:00.000Z",
+              kind: "shift",
+              summary: SENTINEL_HISTORY,
+              note: SENTINEL_NOTE,
+            },
+          ],
+        },
+        dek
+      )
+    );
+    const map = await persistMapWithBankPart(
+      "Fade map",
+      "fade-node",
+      created.id,
+      { name: SENTINEL_NAME, label: SENTINEL_NAME }
+    );
+
+    const faded = fadePartPayload(samplePayload(), SENTINEL_NOTE);
+    await updateEncryptedBankPart(db, ownerId, created.id, {
+      ...(await encryptPayload(faded, dek)),
+      status: "FADED",
+      fadedAt: new Date().toISOString(),
+    });
+    let listed = await listEncryptedBank(db, ownerId);
+    expect(listed.parts.find((part) => part.id === created.id)?.status).toBe("FADED");
+    expect(listed.parts.filter((part) => part.status === "ACTIVE")).toHaveLength(0);
+
+    const restored = restorePartPayload(faded);
+    await updateEncryptedBankPart(db, ownerId, created.id, {
+      ...(await encryptPayload(restored, dek)),
+      status: "ACTIVE",
+      fadedAt: null,
+    });
+    listed = await listEncryptedBank(db, ownerId);
+    expect(listed.parts.find((part) => part.id === created.id)?.status).toBe("ACTIVE");
+
+    await deleteEncryptedBankPart(db, ownerId, created.id);
+    const gone = await db.part.findUnique({ where: { id: created.id } });
+    expect(gone).toBeNull();
+    const node = await db.node.findFirst({ where: { mapId: map.id } });
+    expect(node).toBeTruthy();
+    expect(node?.bankPartId).toBeNull();
+    expect(node?.ciphertext).toBeTruthy();
+
+    const rows = await db.part.findMany({ where: { userId: ownerId } });
+    const persisted = JSON.stringify(rows);
+    expect(persisted).not.toContain(SENTINEL_NOTE);
+    expect(persisted).not.toContain(SENTINEL_HISTORY);
   });
 });

@@ -71,6 +71,9 @@ export function extractPartsBankPayload(node: CanvasNodeLike): PartsBankPayload 
     Behaviors: data.Behaviors,
     Others: data.Others,
     customImpressionBuckets: data.customImpressionBuckets,
+    history: Array.isArray(data.history)
+      ? (data.history as PartsBankPayload["history"])
+      : undefined,
   };
 }
 
@@ -111,21 +114,25 @@ export function mergeBankPayload(
   existing: PartsBankPayload | null | undefined
 ): PartsBankPayload {
   if (!existing) return incoming;
-  if (!livingProfileIsEmpty(incoming) || livingProfileIsEmpty(existing)) {
-    return incoming;
-  }
+  const merged =
+    !livingProfileIsEmpty(incoming) || livingProfileIsEmpty(existing)
+      ? incoming
+      : {
+          ...incoming,
+          scratchpad: existing.scratchpad,
+          needs: existing.needs,
+          fears: existing.fears,
+          insights: existing.insights,
+          Emotions: existing.Emotions,
+          Thoughts: existing.Thoughts,
+          Sensations: existing.Sensations,
+          Behaviors: existing.Behaviors,
+          Others: existing.Others,
+          customImpressionBuckets: existing.customImpressionBuckets,
+        };
   return {
-    ...incoming,
-    scratchpad: existing.scratchpad,
-    needs: existing.needs,
-    fears: existing.fears,
-    insights: existing.insights,
-    Emotions: existing.Emotions,
-    Thoughts: existing.Thoughts,
-    Sensations: existing.Sensations,
-    Behaviors: existing.Behaviors,
-    Others: existing.Others,
-    customImpressionBuckets: existing.customImpressionBuckets,
+    ...merged,
+    history: incoming.history ?? existing.history,
   };
 }
 
@@ -140,6 +147,31 @@ export function bankIdentityKey(payload: {
     .trim()
     .toLowerCase();
   return `${name}::${type}`;
+}
+
+/** Keep only the encrypted living-profile fields, dropping list metadata. */
+export function toPartsBankPayload(entry: PartsBankPayload): PartsBankPayload {
+  return {
+    v: 1,
+    name: entry.name,
+    label: entry.label,
+    image: entry.image,
+    partType: entry.partType,
+    customPartType: entry.customPartType,
+    age: entry.age,
+    gender: entry.gender,
+    scratchpad: entry.scratchpad,
+    needs: entry.needs,
+    fears: entry.fears,
+    insights: entry.insights,
+    Emotions: entry.Emotions,
+    Thoughts: entry.Thoughts,
+    Sensations: entry.Sensations,
+    Behaviors: entry.Behaviors,
+    Others: entry.Others,
+    customImpressionBuckets: entry.customImpressionBuckets,
+    history: entry.history,
+  };
 }
 
 export function emptyLivingProfile(): Pick<

@@ -1,5 +1,14 @@
-import type { Part, PartScope, Prisma, PrismaClient } from "@prisma/client";
-import { PartScope as PartScopeEnum } from "@prisma/client";
+import type {
+  Part,
+  PartBankStatus,
+  PartScope,
+  Prisma,
+  PrismaClient,
+} from "@prisma/client";
+import {
+  PartBankStatus as PartBankStatusEnum,
+  PartScope as PartScopeEnum,
+} from "@prisma/client";
 import { assertOwner } from "./access";
 import { DalAuthorizationError, DalNotFoundError } from "./errors";
 
@@ -130,6 +139,8 @@ export type BankPartCiphertextInput = {
   iv: string;
   keyVersion?: number | null;
   schemaVersion?: number;
+  bankStatus?: PartBankStatus;
+  fadedAt?: Date | null;
 };
 
 export type BankPartRecord = {
@@ -138,6 +149,8 @@ export type BankPartRecord = {
   iv: string | null;
   keyVersion: number | null;
   schemaVersion: number;
+  bankStatus: PartBankStatus;
+  fadedAt: Date | null;
   updatedAt: Date;
   appearanceCount: number;
   mapIds: string[];
@@ -176,6 +189,8 @@ export async function listBankParts(
       iv: true,
       keyVersion: true,
       schemaVersion: true,
+      bankStatus: true,
+      fadedAt: true,
       updatedAt: true,
     },
   });
@@ -236,6 +251,8 @@ export async function createBankPart(
       iv: data.iv,
       keyVersion: data.keyVersion ?? 1,
       schemaVersion: data.schemaVersion ?? 1,
+      bankStatus: data.bankStatus ?? PartBankStatusEnum.ACTIVE,
+      fadedAt: data.fadedAt ?? null,
     },
   });
 }
@@ -259,6 +276,8 @@ export async function updateBankPart(
       iv: data.iv,
       keyVersion: data.keyVersion ?? 1,
       schemaVersion: data.schemaVersion ?? 1,
+      ...(data.bankStatus ? { bankStatus: data.bankStatus } : {}),
+      ...(data.fadedAt !== undefined ? { fadedAt: data.fadedAt } : {}),
     },
   });
 }

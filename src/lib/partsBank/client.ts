@@ -20,20 +20,24 @@ import { ensureVaultUnlocked } from "@/lib/crypto/unlockVault";
 import type { CanvasNodeLike, CanvasSnapshot } from "@/lib/canvasAdapter/types";
 import { isPartNode } from "@/lib/canvasAdapter/nodeKind";
 import {
+  bankPartIdFromNode,
   extractPartsBankPayload,
   isSavableBankPart,
   mergeBankPayload,
+  toPartsBankPayload,
 } from "./payload";
 import {
   resolveCanonicalBankId,
   stampBankPartIdOnNode,
   zeroMapDuplicateBankIds,
 } from "./canonical";
+import { isActiveBankStatus } from "./transform";
 import type {
   DecryptedPartsBankEntry,
   EncryptedPartsBankWrite,
   PartsBankListItem,
   PartsBankPayload,
+  PartsBankStatus,
 } from "./types";
 
 export class PartsBankVaultLockedError extends Error {
@@ -138,6 +142,8 @@ async function decryptBankRecord(
     partId: record.id,
     appearanceCount: record.appearanceCount,
     mapIds: record.mapIds ?? [],
+    status: record.status ?? "ACTIVE",
+    fadedAt: record.fadedAt ?? null,
     updatedAt: record.updatedAt,
   };
 }
@@ -152,7 +158,9 @@ export async function listPartsBank(): Promise<DecryptedPartsBankEntry[]> {
     entries.push(await decryptBankRecord(record, dek));
   }
 
-  const duplicateIds = zeroMapDuplicateBankIds(entries);
+  const duplicateIds = zeroMapDuplicateBankIds(
+    entries.filter((entry) => isActiveBankStatus(entry.status))
+  );
   if (duplicateIds.length === 0) return entries;
 
   for (const partId of duplicateIds) {
@@ -194,14 +202,19 @@ async function readExistingBankPayload(
 
 export async function savePartsBankEntry(
   payload: PartsBankPayload,
-  existingPartId?: string | null
+  existingPartId?: string | null,
+  lifecycle?: { status?: PartsBankStatus; fadedAt?: string | null }
 ): Promise<string> {
   let toSave = payload;
   if (existingPartId) {
     const existing = await readExistingBankPayload(existingPartId);
     toSave = mergeBankPayload(payload, existing);
   }
-  const encrypted = await encryptBankPayload(toSave);
+  const encrypted = {
+    ...(await encryptBankPayload(toSave)),
+    ...(lifecycle?.status ? { status: lifecycle.status } : {}),
+    ...(lifecycle && "fadedAt" in lifecycle ? { fadedAt: lifecycle.fadedAt } : {}),
+  };
 
   if (existingPartId) {
     const res = await fetch(`/api/parts/${existingPartId}`, {
@@ -244,8 +257,17 @@ export async function saveCanvasNodeToBank(
 ): Promise<string | null> {
   if (!isSavableBankPart(node)) return null;
   const payload = extractPartsBankPayload(node);
-  const existing = existingEntries ?? (await listPartsBank());
-  const existingId = resolveCanonicalBankId(node, existing);
+  const all = existingEntries ?? (await listPartsBank());
+  const linkedId = bankPartIdFromNode(node);
+  if (linkedId) {
+    const linked = all.find((entry) => entry.partId === linkedId);
+    if (linked && !isActiveBankStatus(linked.status)) {
+      return linkedId;
+    }
+    return savePartsBankEntry(payload, linkedId);
+  }
+  const active = all.filter((entry) => isActiveBankStatus(entry.status));
+  const existingId = resolveCanonicalBankId(node, active);
   return savePartsBankEntry(payload, existingId);
 }
 
@@ -281,6 +303,8 @@ export async function syncSnapshotPartsToBank(
         appearanceCount:
           existingIndex >= 0 ? existing[existingIndex]!.appearanceCount : 0,
         mapIds: existingIndex >= 0 ? existing[existingIndex]!.mapIds : [],
+        status: existingIndex >= 0 ? existing[existingIndex]!.status : "ACTIVE",
+        fadedAt: existingIndex >= 0 ? existing[existingIndex]!.fadedAt : null,
         updatedAt: new Date().toISOString(),
       };
       if (existingIndex >= 0) {
@@ -293,4 +317,130 @@ export async function syncSnapshotPartsToBank(
     }
   }
   return { ...snapshot, nodes };
+}
+
+async function readBankEntry(
+  partId: string
+): Promise<DecryptedPartsBankEntry> {
+  const entries = await listPartsBank();
+  const entry = entries.find((item) => item.partId === partId);
+  if (!entry) {
+    throw new Error("Parts Bank entry not found");
+  }
+  return entry;
+}
+
+export async function shiftPartsBankEntry(
+  partId: string,
+  input: {
+    name: string;
+    partType?: string;
+    customPartType?: string;
+    scratchpad?: string;
+    note?: string;
+  }
+): Promise<void> {
+  const { shiftPartPayload } = await import("./transform");
+  const entry = await readBankEntry(partId);
+  await savePartsBankEntry(
+    shiftPartPayload(toPartsBankPayload(entry), input),
+    partId,
+    { status: "ACTIVE" }
+  );
+}
+
+export async function mergePartsBankEntries(
+  partIds: string[],
+  input: {
+    name: string;
+    partType?: string;
+    customPartType?: string;
+    note?: string;
+  }
+): Promise<string> {
+  const { markMergedSource, mergePartPayloads } = await import("./transform");
+  const entries = await listPartsBank();
+  const sources = partIds.map((id) => {
+    const entry = entries.find((item) => item.partId === id);
+    if (!entry || !isActiveBankStatus(entry.status)) {
+      throw new Error("Merge can only use active Parts Bank entries");
+    }
+    return toPartsBankPayload(entry);
+  });
+  const unified = mergePartPayloads(sources, input);
+  const createdId = await savePartsBankEntry(unified, null, { status: "ACTIVE" });
+  for (const partId of partIds) {
+    const source = entries.find((item) => item.partId === partId);
+    if (!source) continue;
+    await savePartsBankEntry(
+      markMergedSource(toPartsBankPayload(source), unified.name, input.note),
+      partId,
+      { status: "MERGED" }
+    );
+  }
+  return createdId;
+}
+
+export async function splitPartsBankEntry(
+  partId: string,
+  results: Array<{ name: string; partType?: string; customPartType?: string }>,
+  note?: string
+): Promise<string[]> {
+  const { splitPartPayloads } = await import("./transform");
+  const source = await readBankEntry(partId);
+  if (!isActiveBankStatus(source.status)) {
+    throw new Error("Only active parts can be split");
+  }
+  const split = splitPartPayloads(toPartsBankPayload(source), results, note);
+  const createdIds: string[] = [];
+  for (const payload of split.created) {
+    createdIds.push(await savePartsBankEntry(payload, null, { status: "ACTIVE" }));
+  }
+  await savePartsBankEntry(split.source, partId, { status: "SPLIT" });
+  return createdIds;
+}
+
+export async function fadePartsBankEntry(
+  partId: string,
+  note?: string
+): Promise<void> {
+  const { fadePartPayload } = await import("./transform");
+  const entry = await readBankEntry(partId);
+  await savePartsBankEntry(fadePartPayload(toPartsBankPayload(entry), note), partId, {
+    status: "FADED",
+    fadedAt: new Date().toISOString(),
+  });
+}
+
+export async function restorePartsBankEntry(
+  partId: string,
+  note?: string
+): Promise<void> {
+  const { restorePartPayload } = await import("./transform");
+  const entry = await readBankEntry(partId);
+  await savePartsBankEntry(
+    restorePartPayload(toPartsBankPayload(entry), note),
+    partId,
+    {
+      status: "ACTIVE",
+      fadedAt: null,
+    }
+  );
+}
+
+export async function createWorkspaceFromBankParts(
+  partIds: string[],
+  mode: "light" | "full"
+): Promise<{ id: string }> {
+  const { buildWorkspaceSnapshotFromBankParts } = await import("./workspace");
+  const { createCanvasMap } = await import("@/lib/canvasAdapter/client");
+  const entries = (await listPartsBank()).filter(
+    (entry) => partIds.includes(entry.partId) && isActiveBankStatus(entry.status)
+  );
+  if (entries.length === 0) {
+    throw new Error("Pick at least one active part");
+  }
+  const snapshot = buildWorkspaceSnapshotFromBankParts(entries, mode);
+  const created = await createCanvasMap(snapshot);
+  return { id: created.id };
 }

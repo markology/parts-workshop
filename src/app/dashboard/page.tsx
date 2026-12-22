@@ -33,6 +33,7 @@ import {
   listCanvasMaps,
 } from "@/lib/canvasAdapter/client";
 import DashboardPartsBank from "./DashboardPartsBank";
+import DashboardStartWorkspace from "./DashboardStartWorkspace";
 
 interface WorkspaceData {
   id: string;
@@ -78,6 +79,7 @@ function WorkspacesPageInner() {
   const [navigatingToWorkspace, setNavigatingToWorkspace] = useState<
     string | null
   >(null);
+  const [startChooserOpen, setStartChooserOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const savedScrollY = useRef<number>(0);
@@ -328,7 +330,7 @@ function WorkspacesPageInner() {
                   </div>
                   <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 pt-2">
                     <button
-                      onClick={handleStartSession}
+                      onClick={() => setStartChooserOpen(true)}
                       className="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white shadow-[0_22px_48px_rgba(190,84,254,0.28)] hover:shadow-[0_28px_60px_rgba(190,84,254,0.32)] transition-all duration-200 hover:-translate-y-[2px] bg-[image:var(--button-jazz-gradient)]"
                     >
                       <Play className="w-4 h-4" />
@@ -440,7 +442,7 @@ function WorkspacesPageInner() {
                 and relationships. We&apos;ll keep everything saved as you go.
               </p>
               <button
-                onClick={handleStartSession}
+                onClick={() => setStartChooserOpen(true)}
                 className="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white bg-gradient-to-r from-purple-500 via-indigo-500 to-sky-500 shadow-[0_18px_40px_rgba(124,58,237,0.28)] hover:shadow-[0_24px_55px_rgba(124,58,237,0.32)] transition-all duration-200 hover:-translate-y-[2px]"
               >
                 <Play className="w-4 h-4" />
@@ -733,6 +735,15 @@ function WorkspacesPageInner() {
           </>
         )}
       </div>
+
+      <DashboardStartWorkspace
+        open={startChooserOpen}
+        onClose={() => setStartChooserOpen(false)}
+        onFresh={async () => {
+          setStartChooserOpen(false);
+          await handleStartSession();
+        }}
+      />
 
       {/* Feedback Modal */}
       <Modal

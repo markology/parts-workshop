@@ -12,6 +12,7 @@ import {
   filterAndSortPartsBank,
   importModeSummary,
   importPartFromBank,
+  isActiveBankStatus,
   listPartsBank,
   PARTS_BANK_SORT_OPTIONS,
   type DecryptedPartsBankEntry,
@@ -66,7 +67,7 @@ export default function PartsBankDrawer() {
     setLoading(true);
     try {
       const next = await listPartsBank();
-      setEntries(next);
+      setEntries(next.filter((entry) => isActiveBankStatus(entry.status)));
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Could not open Parts Bank"

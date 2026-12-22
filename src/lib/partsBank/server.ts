@@ -31,7 +31,12 @@ const PLAINTEXT_FIELDS = [
   "Behaviors",
   "Others",
   "customImpressionBuckets",
+  "history",
+  "note",
+  "description",
 ] as const;
+
+const BANK_STATUSES = new Set(["ACTIVE", "FADED", "MERGED", "SPLIT"]);
 
 export function assertEncryptedBankWrite(
   body: unknown
@@ -55,12 +60,24 @@ export function assertEncryptedBankWrite(
   ) {
     throw new PartsBankPayloadError("ciphertext and iv are required");
   }
+  const status =
+    typeof value.status === "string" && BANK_STATUSES.has(value.status)
+      ? (value.status as EncryptedPartsBankWrite["status"])
+      : undefined;
+  if (value.status != null && !status) {
+    throw new PartsBankPayloadError("Invalid Parts Bank status");
+  }
+
   return {
     ciphertext: value.ciphertext,
     iv: value.iv,
     keyVersion: typeof value.keyVersion === "number" ? value.keyVersion : 1,
     schemaVersion:
       typeof value.schemaVersion === "number" ? value.schemaVersion : 1,
+    ...(status ? { status } : {}),
+    ...(value.fadedAt === null || typeof value.fadedAt === "string"
+      ? { fadedAt: value.fadedAt as string | null }
+      : {}),
   };
 }
 
@@ -85,6 +102,8 @@ export async function listEncryptedBank(
         schemaVersion: part.schemaVersion,
         appearanceCount: part.appearanceCount,
         mapIds: part.mapIds,
+        status: part.bankStatus,
+        fadedAt: part.fadedAt ? part.fadedAt.toISOString() : null,
         updatedAt: part.updatedAt.toISOString(),
       })),
   };
@@ -96,18 +115,19 @@ export async function createEncryptedBankPart(
   body: unknown
 ) {
   const payload = assertEncryptedBankWrite(body);
-  const created = await parts.createBankPart(
-    db,
-    actorUserId,
-    actorUserId,
-    payload
-  );
+  const created = await parts.createBankPart(db, actorUserId, actorUserId, {
+    ...payload,
+    bankStatus: payload.status,
+    fadedAt: payload.fadedAt ? new Date(payload.fadedAt) : null,
+  });
   return {
     id: created.id,
     ciphertext: created.ciphertext,
     iv: created.iv,
     keyVersion: created.keyVersion,
     schemaVersion: created.schemaVersion,
+    status: created.bankStatus,
+    fadedAt: created.fadedAt ? created.fadedAt.toISOString() : null,
   };
 }
 
@@ -123,6 +143,8 @@ export async function getEncryptedBankPart(
     iv: part.iv,
     keyVersion: part.keyVersion,
     schemaVersion: part.schemaVersion,
+    status: part.bankStatus,
+    fadedAt: part.fadedAt ? part.fadedAt.toISOString() : null,
   };
 }
 
@@ -133,13 +155,24 @@ export async function updateEncryptedBankPart(
   body: unknown
 ) {
   const payload = assertEncryptedBankWrite(body);
-  const updated = await parts.updateBankPart(db, actorUserId, partId, payload);
+  const updated = await parts.updateBankPart(db, actorUserId, partId, {
+    ...payload,
+    bankStatus: payload.status,
+    fadedAt:
+      payload.fadedAt === undefined
+        ? undefined
+        : payload.fadedAt
+          ? new Date(payload.fadedAt)
+          : null,
+  });
   return {
     id: updated.id,
     ciphertext: updated.ciphertext,
     iv: updated.iv,
     keyVersion: updated.keyVersion,
     schemaVersion: updated.schemaVersion,
+    status: updated.bankStatus,
+    fadedAt: updated.fadedAt ? updated.fadedAt.toISOString() : null,
   };
 }
 

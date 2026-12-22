@@ -33,6 +33,13 @@ enum PartScope {
   BANK
 }
 
+enum PartBankStatus {
+  ACTIVE
+  FADED
+  MERGED
+  SPLIT
+}
+
 model User {
   id                 String           @id @default(cuid())
   email              String           @unique
@@ -161,6 +168,9 @@ model Part {
 
   // MAP = PR #7 map-scoped encrypted part rows. BANK = user-level Parts Bank profiles.
   scope PartScope @default(MAP)
+  // Non-sensitive lifecycle for BANK rows. Names, notes, and history stay encrypted.
+  bankStatus PartBankStatus @default(ACTIVE)
+  fadedAt    DateTime?
 
   // Encrypted Parts Bank payload (additive)
   ciphertext    String?
@@ -173,6 +183,7 @@ model Part {
 
   @@index([userId])
   @@index([userId, scope])
+  @@index([userId, scope, bankStatus])
 }
 
 model Conflict {
