@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, ArrowLeft, Search, X } from "lucide-react";
+import { Archive, ArrowLeft, Check, Eye, Search, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { listCanvasMaps } from "@/lib/canvasAdapter/client";
 import {
@@ -33,11 +33,13 @@ type TransformMode = "shift" | "merge" | "split" | "fade" | null;
 
 type RoleTheme = {
   frame: string;
-  inner: string;
-  tint: string;
   pill: string;
   art: string;
-  sleeve: string;
+};
+
+type PartsBinderProps = {
+  variant?: "page" | "overlay";
+  onClose?: () => void;
 };
 
 function partTypeLabel(entry: DecryptedPartsBankEntry): string {
@@ -51,47 +53,32 @@ function roleTheme(entry: DecryptedPartsBankEntry, muted: boolean): RoleTheme {
   const role = `${entry.partType || ""} ${entry.customPartType || ""}`.toLowerCase();
   const base = muted
     ? {
-        frame: "border-slate-300/80 dark:border-slate-600",
-        inner: "border-slate-200/80 dark:border-slate-700",
-        tint: "bg-slate-100/80 dark:bg-slate-900/70",
-        pill: "bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
-        art: "from-slate-200 via-slate-100 to-stone-100 dark:from-slate-800 dark:via-slate-900 dark:to-slate-800",
-        sleeve: "bg-slate-200/50 dark:bg-slate-800/40",
+        frame: "border-slate-300 dark:border-slate-600",
+        pill: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
+        art: "from-slate-100 via-slate-50 to-stone-50 dark:from-slate-800 dark:via-slate-900 dark:to-slate-800",
       }
     : role.includes("manager")
       ? {
-          frame: "border-indigo-300/90 dark:border-indigo-400/50",
-          inner: "border-indigo-100 dark:border-indigo-500/30",
-          tint: "bg-indigo-50/80 dark:bg-indigo-950/40",
-          pill: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/70 dark:text-indigo-100",
-          art: "from-indigo-100 via-slate-50 to-sky-50 dark:from-indigo-950 dark:via-slate-900 dark:to-slate-800",
-          sleeve: "bg-indigo-100/40 dark:bg-indigo-950/30",
+          frame: "border-indigo-300 dark:border-indigo-400/60",
+          pill: "bg-indigo-50 text-indigo-800 dark:bg-indigo-900/70 dark:text-indigo-100",
+          art: "from-indigo-50 via-slate-50 to-sky-50 dark:from-indigo-950 dark:via-slate-900 dark:to-slate-800",
         }
       : role.includes("firefighter")
         ? {
-            frame: "border-amber-300/90 dark:border-amber-400/50",
-            inner: "border-amber-100 dark:border-amber-500/30",
-            tint: "bg-amber-50/80 dark:bg-orange-950/30",
-            pill: "bg-amber-100 text-amber-900 dark:bg-amber-900/60 dark:text-amber-100",
-            art: "from-amber-100 via-orange-50 to-rose-50 dark:from-amber-950 dark:via-slate-900 dark:to-slate-800",
-            sleeve: "bg-amber-100/45 dark:bg-amber-950/25",
+            frame: "border-amber-300 dark:border-amber-400/60",
+            pill: "bg-amber-50 text-amber-900 dark:bg-amber-900/60 dark:text-amber-100",
+            art: "from-amber-50 via-orange-50 to-rose-50 dark:from-amber-950 dark:via-slate-900 dark:to-slate-800",
           }
         : role.includes("exile")
           ? {
-              frame: "border-violet-300/90 dark:border-violet-400/50",
-              inner: "border-rose-100 dark:border-violet-500/30",
-              tint: "bg-violet-50/80 dark:bg-violet-950/35",
-              pill: "bg-violet-100 text-violet-800 dark:bg-violet-900/60 dark:text-violet-100",
-              art: "from-violet-100 via-rose-50 to-fuchsia-50 dark:from-violet-950 dark:via-slate-900 dark:to-slate-800",
-              sleeve: "bg-violet-100/40 dark:bg-violet-950/25",
+              frame: "border-violet-300 dark:border-violet-400/60",
+              pill: "bg-violet-50 text-violet-800 dark:bg-violet-900/60 dark:text-violet-100",
+              art: "from-violet-50 via-rose-50 to-fuchsia-50 dark:from-violet-950 dark:via-slate-900 dark:to-slate-800",
             }
           : {
-              frame: "border-teal-300/90 dark:border-teal-400/50",
-              inner: "border-emerald-100 dark:border-teal-500/30",
-              tint: "bg-teal-50/80 dark:bg-teal-950/30",
-              pill: "bg-teal-100 text-teal-800 dark:bg-teal-900/60 dark:text-teal-100",
-              art: "from-teal-100 via-emerald-50 to-lime-50 dark:from-teal-950 dark:via-slate-900 dark:to-slate-800",
-              sleeve: "bg-teal-100/40 dark:bg-teal-950/25",
+              frame: "border-teal-300 dark:border-teal-400/60",
+              pill: "bg-teal-50 text-teal-800 dark:bg-teal-900/60 dark:text-teal-100",
+              art: "from-teal-50 via-emerald-50 to-lime-50 dark:from-teal-950 dark:via-slate-900 dark:to-slate-800",
             };
   return base;
 }
@@ -145,7 +132,10 @@ function transformBadge(entry: DecryptedPartsBankEntry): string | null {
   return null;
 }
 
-export default function PartsBinder() {
+export default function PartsBinder({
+  variant = "page",
+  onClose,
+}: PartsBinderProps) {
   const router = useRouter();
   const [entries, setEntries] = useState<DecryptedPartsBankEntry[]>([]);
   const [mapsById, setMapsById] = useState<Record<string, MapLink>>({});
@@ -203,6 +193,25 @@ export default function PartsBinder() {
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (transform) {
+        setTransform(null);
+        return;
+      }
+      if (selectedId) {
+        setSelectedId(null);
+        return;
+      }
+      if (variant === "overlay") {
+        onClose?.();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [onClose, selectedId, transform, variant]);
+
   const scoped = useMemo(() => {
     if (view === "graveyard") {
       return entries.filter((entry) => !isActiveBankStatus(entry.status));
@@ -217,6 +226,7 @@ export default function PartsBinder() {
 
   const selected = entries.find((entry) => entry.partId === selectedId) ?? null;
   const checked = entries.filter((entry) => checkedIds.includes(entry.partId));
+  const selectionMode = view === "active" && checkedIds.length > 0;
 
   const mapsFor = (entry: DecryptedPartsBankEntry): MapLink[] =>
     (entry.mapIds ?? [])
@@ -379,18 +389,33 @@ export default function PartsBinder() {
   };
 
   return (
-    <section data-parts-binder>
+    <section
+      data-parts-binder
+      className={selectionMode ? "pb-44" : undefined}
+    >
       <div className="mb-6 flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium bg-white/90 dark:bg-slate-900/80 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"
-              data-parts-binder-back
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Workspaces
-            </Link>
+            {variant === "overlay" ? (
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                aria-label="Close Parts Binder"
+                data-parts-binder-close
+              >
+                <X className="w-5 h-5" />
+              </button>
+            ) : (
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium bg-white/90 dark:bg-slate-900/80 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"
+                data-parts-binder-back
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Workspaces
+              </Link>
+            )}
             <h1 className="text-2xl font-semibold leading-none text-slate-900 dark:text-white">
               Parts Binder
             </h1>
@@ -467,61 +492,8 @@ export default function PartsBinder() {
         </div>
       </div>
 
-      {view === "active" && checkedIds.length > 0 && (
-        <div
-          className="mb-4 flex flex-col gap-3 rounded-2xl border border-amber-200/80 bg-[#f7f1e4]/90 dark:bg-slate-900/70 p-3 sm:flex-row sm:items-center sm:justify-between"
-          data-parts-bank-action-bar
-        >
-          <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-            {checkedIds.length} selected
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setImportMode("light")}
-              aria-pressed={importMode === "light"}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-                importMode === "light"
-                  ? "bg-slate-900 text-white"
-                  : "bg-white text-slate-700 border border-slate-200"
-              }`}
-            >
-              Light
-            </button>
-            <button
-              type="button"
-              onClick={() => setImportMode("full")}
-              aria-pressed={importMode === "full"}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-                importMode === "full"
-                  ? "bg-slate-900 text-white"
-                  : "bg-white text-slate-700 border border-slate-200"
-              }`}
-            >
-              Full
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void startWorkspace()}
-              className="rounded-full px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 disabled:opacity-50"
-            >
-              Start workspace ({checkedIds.length})
-            </button>
-            <button
-              type="button"
-              disabled={busy || checkedIds.length < 2}
-              onClick={openMerge}
-              className="rounded-full px-3 py-1.5 text-xs font-semibold bg-white border border-slate-200 text-slate-800 disabled:opacity-50"
-            >
-              Merge ({checkedIds.length})
-            </button>
-          </div>
-        </div>
-      )}
-
       <div
-        className="rounded-[28px] border border-[#e4d7c3] dark:border-slate-700 bg-[linear-gradient(180deg,#f6efe3_0%,#efe4d2_100%)] dark:bg-[linear-gradient(180deg,#1e293b_0%,#0f172a_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_24px_50px_rgba(120,90,50,0.12)] p-4 sm:p-7"
+        className="rounded-3xl bg-slate-50/90 p-4 dark:bg-slate-900/40 sm:p-6"
         data-parts-binder-sheet
       >
         {loading && (
@@ -565,125 +537,215 @@ export default function PartsBinder() {
               const badge = transformBadge(entry);
               const essence = essenceLines(entry);
               return (
-                <div
-                  key={entry.partId}
-                  className={`relative rounded-[22px] p-2 sm:p-2.5 ${theme.sleeve} shadow-[inset_0_0_0_1px_rgba(255,255,255,0.55)]`}
-                  data-parts-binder-sleeve
-                >
-                  {view === "active" && (
-                    <label
-                      className="absolute left-3 top-3 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 shadow-sm"
-                      onClick={(event) => event.stopPropagation()}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedCard}
-                        onChange={() => toggleChecked(entry.partId)}
-                        aria-label={`Select ${entry.name}`}
-                      />
-                    </label>
-                  )}
+                <div key={entry.partId} className="flex flex-col gap-2">
                   <article
-                    className={`group relative flex flex-col overflow-hidden rounded-[18px] border-2 ${theme.frame} ${theme.tint} shadow-[0_10px_24px_rgba(80,60,30,0.12)] transition duration-200 md:hover:-translate-y-1 md:hover:shadow-[0_18px_34px_rgba(80,60,30,0.18)] ${
-                      selectedCard ? "ring-2 ring-indigo-400 ring-offset-2 ring-offset-[#f6efe3]" : ""
-                    } ${muted ? "grayscale-[0.35] opacity-90" : ""}`}
+                    className={`group relative flex aspect-[5/7] flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition duration-200 dark:bg-slate-950 md:hover:-translate-y-0.5 md:hover:shadow-md ${theme.frame} ${
+                      selectedCard
+                        ? "ring-2 ring-indigo-400 ring-offset-2 ring-offset-slate-50"
+                        : ""
+                    } ${muted ? "grayscale-[0.25] opacity-90" : ""}`}
                     data-parts-bank-entry={entry.name}
                   >
+                    {view === "active" && (
+                      <button
+                        type="button"
+                        aria-label={
+                          selectedCard
+                            ? `Deselect ${entry.name}`
+                            : `Select ${entry.name}`
+                        }
+                        aria-pressed={selectedCard}
+                        data-parts-binder-select
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          toggleChecked(entry.partId);
+                        }}
+                        className={`absolute right-2.5 top-2.5 z-10 flex h-9 w-9 items-center justify-center rounded-full border transition ${
+                          selectedCard
+                            ? "border-indigo-500 bg-indigo-600 text-white opacity-100"
+                            : "border-slate-300/90 bg-white/90 text-slate-400 opacity-70 group-hover:opacity-100 dark:border-slate-600 dark:bg-slate-900/90"
+                        }`}
+                      >
+                        <Check className="h-4 w-4" />
+                      </button>
+                    )}
+                    {selectionMode && (
+                      <button
+                        type="button"
+                        aria-label={`Inspect ${entry.name}`}
+                        data-parts-binder-inspect
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setSelectedId(entry.partId);
+                        }}
+                        className="absolute right-2.5 top-12 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => setSelectedId(entry.partId)}
-                      className="flex aspect-[5/7] flex-col text-left"
+                      onClick={() => {
+                        if (selectionMode) {
+                          toggleChecked(entry.partId);
+                          return;
+                        }
+                        setSelectedId(entry.partId);
+                      }}
+                      className="flex min-h-0 flex-1 flex-col text-left"
                     >
-                      <div className={`m-1.5 flex min-h-0 flex-1 flex-col rounded-[14px] border ${theme.inner} bg-white/70 dark:bg-slate-950/40`}>
-                        <div className="flex items-start justify-between gap-2 px-2.5 pt-2.5 pl-8">
-                          <div className="min-w-0">
-                            <h2 className="truncate text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
-                              {entry.name}
-                            </h2>
+                      <div className="flex items-start justify-between gap-2 px-3 pt-3 pr-12">
+                        <div className="min-w-0">
+                          <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-white sm:text-base">
+                            {entry.name}
+                          </h2>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             <span
-                              className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${theme.pill}`}
+                              className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${theme.pill}`}
                             >
                               {partTypeLabel(entry)}
                             </span>
-                          </div>
-                          <span className="shrink-0 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-slate-600 shadow-sm">
-                            {entry.appearanceCount === 1
-                              ? "1 map"
-                              : `${entry.appearanceCount} maps`}
-                          </span>
-                        </div>
-                        <div
-                          className={`mx-2.5 mt-2 flex min-h-[42%] items-center justify-center overflow-hidden rounded-[12px] bg-gradient-to-br ${theme.art}`}
-                        >
-                          {entry.image ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={entry.image}
-                              alt=""
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/70 bg-white/50 text-2xl font-semibold text-slate-700 shadow-inner">
-                              {(entry.name || "?").slice(0, 1).toUpperCase()}
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex min-h-0 flex-1 flex-col gap-1.5 px-2.5 py-2">
-                          {essence.map((line) => (
-                            <p
-                              key={line}
-                              className="line-clamp-2 text-[11px] leading-snug text-slate-600 dark:text-slate-300"
-                            >
-                              {line}
-                            </p>
-                          ))}
-                          {badge && (
-                            <span className="inline-flex w-fit rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-medium text-slate-600">
-                              {badge}
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              {entry.appearanceCount === 1
+                                ? "1 map"
+                                : `${entry.appearanceCount} maps`}
                             </span>
-                          )}
-                          <div className="mt-auto flex flex-wrap gap-1">
-                            {maps.slice(0, 2).map((map) => (
-                              <span
-                                key={map.id}
-                                className="max-w-full truncate rounded-full bg-white/80 px-2 py-0.5 text-[10px] text-slate-600"
-                              >
-                                {map.title}
-                              </span>
-                            ))}
                           </div>
+                        </div>
+                      </div>
+                      <div
+                        className={`mx-3 mt-3 flex min-h-[42%] items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br ${theme.art}`}
+                      >
+                        {entry.image ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={entry.image}
+                            alt=""
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white/70 text-2xl font-semibold text-slate-700 shadow-inner dark:bg-slate-900/60 dark:text-slate-200">
+                            {(entry.name || "?").slice(0, 1).toUpperCase()}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex min-h-0 flex-1 flex-col gap-1.5 px-3 py-3">
+                        {essence.map((line) => (
+                          <p
+                            key={line}
+                            className="line-clamp-2 text-[11px] leading-snug text-slate-600 dark:text-slate-300"
+                          >
+                            {line}
+                          </p>
+                        ))}
+                        {badge && (
+                          <span className="inline-flex w-fit rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            {badge}
+                          </span>
+                        )}
+                        <div className="mt-auto flex flex-wrap gap-1">
+                          {maps.slice(0, 2).map((map) => (
+                            <span
+                              key={map.id}
+                              className="max-w-full truncate rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                            >
+                              {map.title}
+                            </span>
+                          ))}
                         </div>
                       </div>
                     </button>
-                    {view === "graveyard" && (
-                      <div className="flex flex-col gap-1 px-3 pb-3 sm:flex-row sm:flex-wrap sm:gap-3">
-                        {entry.status === "FADED" && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void runRestore(entry)}
-                            className="text-left text-xs font-medium text-slate-700 dark:text-slate-200"
-                          >
-                            Restore
-                          </button>
-                        )}
+                  </article>
+                  {view === "graveyard" && (
+                    <div className="flex flex-col gap-1 px-1 sm:flex-row sm:flex-wrap sm:gap-3">
+                      {entry.status === "FADED" && (
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void runPermanentDelete(entry)}
-                          className="text-left text-xs font-medium text-rose-600"
+                          onClick={() => void runRestore(entry)}
+                          className="text-left text-xs font-medium text-slate-700 dark:text-slate-200"
                         >
-                          Permanently delete
+                          Restore
                         </button>
-                      </div>
-                    )}
-                  </article>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void runPermanentDelete(entry)}
+                        className="text-left text-xs font-medium text-rose-600"
+                      >
+                        Permanently delete
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
         )}
       </div>
+
+      {selectionMode && (
+        <div
+          className="fixed bottom-6 left-1/2 z-[60] flex w-[min(100%-1.5rem,42rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-full border border-slate-200 bg-white/95 px-3 py-2 shadow-[0_18px_40px_rgba(15,23,42,0.18)] dark:border-slate-700 dark:bg-slate-950/95"
+          data-parts-bank-action-dock
+        >
+          <p className="px-2 text-sm font-medium text-slate-800 dark:text-slate-100">
+            {checkedIds.length} selected
+          </p>
+          <button
+            type="button"
+            onClick={() => setImportMode("light")}
+            aria-pressed={importMode === "light"}
+            className={`rounded-full px-3 py-1.5 text-xs font-medium ${
+              importMode === "light"
+                ? "bg-slate-900 text-white"
+                : "bg-slate-100 text-slate-700"
+            }`}
+          >
+            Light
+          </button>
+          <button
+            type="button"
+            onClick={() => setImportMode("full")}
+            aria-pressed={importMode === "full"}
+            className={`rounded-full px-3 py-1.5 text-xs font-medium ${
+              importMode === "full"
+                ? "bg-slate-900 text-white"
+                : "bg-slate-100 text-slate-700"
+            }`}
+          >
+            Full
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void startWorkspace()}
+            className="rounded-full bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+          >
+            Start workspace ({checkedIds.length})
+          </button>
+          {checkedIds.length >= 2 && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={openMerge}
+              className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 disabled:opacity-50"
+            >
+              Merge ({checkedIds.length})
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setCheckedIds([])}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"
+            aria-label="Clear selection"
+            data-parts-bank-clear-selection
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {selected && (
         <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-0 sm:p-6">

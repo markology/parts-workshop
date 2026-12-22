@@ -33,6 +33,7 @@ import {
   listCanvasMaps,
 } from "@/lib/canvasAdapter/client";
 import DashboardStartWorkspace from "./DashboardStartWorkspace";
+import PartsBinderOverlay from "@/app/parts/PartsBinderOverlay";
 
 interface WorkspaceData {
   id: string;
@@ -79,6 +80,7 @@ function WorkspacesPageInner() {
     string | null
   >(null);
   const [startChooserOpen, setStartChooserOpen] = useState(false);
+  const [binderOpen, setBinderOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const savedScrollY = useRef<number>(0);
@@ -274,6 +276,7 @@ function WorkspacesPageInner() {
         pageName="Dashboard"
         showDashboard={false}
         showPartsBinder
+        onPartsBinderOpen={() => setBinderOpen(true)}
       />
 
       <div className="max-w-6xl mx-auto px-6 py-8">
@@ -744,6 +747,11 @@ function WorkspacesPageInner() {
           setStartChooserOpen(false);
           await handleStartSession();
         }}
+      />
+
+      <PartsBinderOverlay
+        open={binderOpen}
+        onClose={() => setBinderOpen(false)}
       />
 
       {/* Feedback Modal */}

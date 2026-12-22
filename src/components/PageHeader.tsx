@@ -21,8 +21,10 @@ interface PageHeaderProps {
   showAccount?: boolean;
   /** Show Dashboard link in account dropdown (defaults to true, set to false for dashboard page) */
   showDashboard?: boolean;
-  /** Show a Parts Binder link in the header (dashboard). */
+  /** Show a Parts Binder control in the header (dashboard). */
   showPartsBinder?: boolean;
+  /** Open the Parts Binder overlay instead of navigating to /parts. */
+  onPartsBinderOpen?: () => void;
   /** Custom back button href (defaults to "/") */
   backButtonHref?: string;
   /** Custom back button title */
@@ -36,6 +38,7 @@ export default function PageHeader({
   showAccount = true,
   showDashboard = true,
   showPartsBinder = false,
+  onPartsBinderOpen,
   backButtonHref = "/",
   backButtonTitle = "Return to landing page",
 }: PageHeaderProps) {
@@ -193,15 +196,28 @@ export default function PageHeader({
               </button>
             )}
             {showPartsBinder && session && (
-              <Link
-                href="/parts"
-                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-2 sm:px-3.5 text-sm font-medium transition-all duration-200 bg-white dark:bg-slate-900/80 text-slate-700 dark:text-white border border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500"
-                title="Parts Binder"
-                data-parts-binder-nav
-              >
-                <BookOpen className="w-4 h-4" />
-                <span className="hidden sm:inline">Parts Binder</span>
-              </Link>
+              onPartsBinderOpen ? (
+                <button
+                  type="button"
+                  onClick={onPartsBinderOpen}
+                  className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-2 sm:px-3.5 text-sm font-medium transition-all duration-200 bg-white dark:bg-slate-900/80 text-slate-700 dark:text-white border border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500"
+                  title="Parts Binder"
+                  data-parts-binder-nav
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span className="hidden sm:inline">Parts Binder</span>
+                </button>
+              ) : (
+                <Link
+                  href="/parts"
+                  className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-2 sm:px-3.5 text-sm font-medium transition-all duration-200 bg-white dark:bg-slate-900/80 text-slate-700 dark:text-white border border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500"
+                  title="Parts Binder"
+                  data-parts-binder-nav
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span className="hidden sm:inline">Parts Binder</span>
+                </Link>
+              )
             )}
             {showContact && (
               <>
