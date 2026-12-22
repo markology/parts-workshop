@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, MailPlus } from "lucide-react";
+import { ArrowLeft, BookOpen, MailPlus, Sparkles } from "lucide-react";
 import { useSession } from "next-auth/react";
 import PartsStudioLogo from "@/components/PartsStudioLogo";
 import AccountDropdown from "@/components/AccountDropdown";
@@ -21,6 +21,8 @@ interface PageHeaderProps {
   showAccount?: boolean;
   /** Show Dashboard link in account dropdown (defaults to true, set to false for dashboard page) */
   showDashboard?: boolean;
+  /** Show a Parts Binder link in the header (dashboard). */
+  showPartsBinder?: boolean;
   /** Custom back button href (defaults to "/") */
   backButtonHref?: string;
   /** Custom back button title */
@@ -33,6 +35,7 @@ export default function PageHeader({
   showContact = true,
   showAccount = true,
   showDashboard = true,
+  showPartsBinder = false,
   backButtonHref = "/",
   backButtonTitle = "Return to landing page",
 }: PageHeaderProps) {
@@ -155,10 +158,10 @@ export default function PageHeader({
             </div>
           </Link>
 
-          {/* Search Input - Absolutely positioned, centered */}
+          {/* Search Input - Absolutely positioned, centered on desktop */}
           {showSearch && (
             <div
-              className="absolute left-1/2 -translate-x-1/2 w-full max-w-md px-6 pointer-events-none"
+              className="absolute left-1/2 -translate-x-1/2 hidden sm:block w-full max-w-md px-6 pointer-events-none"
               style={{ zIndex: 60, top: "20px" }}
             >
               <div
@@ -179,6 +182,27 @@ export default function PageHeader({
 
           {/* Contact Button and Account Dropdown */}
           <div className="flex items-center gap-2 sm:gap-3">
+            {showSearch && (
+              <button
+                type="button"
+                onClick={() => setIsSearchExpanded(true)}
+                className="sm:hidden inline-flex items-center justify-center w-10 h-10 rounded-full bg-white dark:bg-slate-900/80 text-slate-700 dark:text-white"
+                title="Ask the Studio Assistant"
+              >
+                <Sparkles className="w-4 h-4" style={{ color: "#be54fe" }} />
+              </button>
+            )}
+            {showPartsBinder && session && (
+              <Link
+                href="/parts"
+                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-2 sm:px-3.5 text-sm font-medium transition-all duration-200 bg-white dark:bg-slate-900/80 text-slate-700 dark:text-white border border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500"
+                title="Parts Binder"
+                data-parts-binder-nav
+              >
+                <BookOpen className="w-4 h-4" />
+                <span className="hidden sm:inline">Parts Binder</span>
+              </Link>
+            )}
             {showContact && (
               <>
                 <button

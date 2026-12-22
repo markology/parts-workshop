@@ -32,7 +32,6 @@ import {
   deleteCanvasMap,
   listCanvasMaps,
 } from "@/lib/canvasAdapter/client";
-import DashboardPartsBank from "./DashboardPartsBank";
 import DashboardStartWorkspace from "./DashboardStartWorkspace";
 
 interface WorkspaceData {
@@ -271,7 +270,11 @@ function WorkspacesPageInner() {
 
   return (
     <div className="min-h-screen text-gray-900 dark:text-white bg-gradient-to-b from-sky-50 via-indigo-50 to-rose-50 bg-[image:var(--background-gradient-dashboard)] dark:bg-[image:var(--background-gradient-dashboard)]">
-      <PageHeader pageName="Dashboard" showDashboard={false} />
+      <PageHeader
+        pageName="Dashboard"
+        showDashboard={false}
+        showPartsBinder
+      />
 
       <div className="max-w-6xl mx-auto px-6 py-8">
         {/* Error State */}
@@ -451,8 +454,6 @@ function WorkspacesPageInner() {
             </div>
           </div>
         )}
-
-        {!loading && !error && <DashboardPartsBank />}
 
         {/* Workspaces Grid */}
         {!loading && !error && workspaces.length > 0 && (

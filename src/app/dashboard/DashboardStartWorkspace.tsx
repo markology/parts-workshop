@@ -54,7 +54,7 @@ export default function DashboardStartWorkspace({
       )
       .catch((error) => {
         toast.error(
-          error instanceof Error ? error.message : "Could not load Parts Bank"
+          error instanceof Error ? error.message : "Could not load Parts Binder"
         );
       })
       .finally(() => setLoading(false));
@@ -127,10 +127,10 @@ export default function DashboardStartWorkspace({
               data-start-from-parts-bank
             >
               <p className="font-semibold text-slate-900 dark:text-white">
-                Start from Parts Bank
+                Start from Parts Binder
               </p>
               <p className="text-sm text-slate-500">
-                Pick one or more active parts and place them on a new map.
+                Pick one or more active parts from the binder and place them on a new map.
               </p>
             </button>
           </div>
@@ -138,7 +138,7 @@ export default function DashboardStartWorkspace({
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
-                Start from Parts Bank
+                Start from Parts Binder
               </h2>
               <button
                 type="button"
