@@ -25,8 +25,8 @@ import {
   type PartsBankImportMode,
   type PartsBankSort,
 } from "@/lib/partsBank";
+import PartInspectModal from "./PartInspectModal";
 import PartMoodCard from "./PartMoodCard";
-import { MOOD_THEMES, partImageSrc } from "./moodThemes";
 
 type RoleFilter = "all" | "protectors" | "exiles" | "archived";
 type TransformMode = "role" | "mood" | "merge" | "split" | null;
@@ -35,13 +35,6 @@ type PartsBinderProps = {
   variant?: "page" | "overlay";
   onClose?: () => void;
 };
-
-function partTypeLabel(entry: DecryptedPartsBankEntry): string {
-  if (entry.partType === "custom" && entry.customPartType) {
-    return entry.customPartType;
-  }
-  return entry.partType || "custom";
-}
 
 function isProtector(entry: DecryptedPartsBankEntry): boolean {
   const role = `${entry.partType || ""} ${entry.customPartType || ""}`.toLowerCase();
@@ -79,8 +72,7 @@ export default function PartsBinder({
   const [roleType, setRoleType] = useState("custom");
   const [roleCustomType, setRoleCustomType] = useState("");
   const [note, setNote] = useState("");
-  const [moodTheme, setMoodTheme] = useState("sunrise");
-  const [imageUrl, setImageUrl] = useState("");
+  const [inspectFlipped, setInspectFlipped] = useState(false);
   const [mergeName, setMergeName] = useState("");
   const [mergeType, setMergeType] = useState("custom");
   const [mergeCustomType, setMergeCustomType] = useState("");
@@ -123,6 +115,7 @@ export default function PartsBinder({
       }
       if (selectedId) {
         setSelectedId(null);
+        setInspectFlipped(false);
         return;
       }
       if (variant === "overlay") onClose?.();
@@ -238,16 +231,14 @@ export default function PartsBinder({
     }
   };
 
-  const saveMood = async () => {
+  const saveMood = async (input: { moodTheme: string; imageUrl: string }) => {
     if (!selected) return;
     setBusy(true);
     try {
       await setPartsBankMood(selected.partId, {
-        moodTheme,
-        imageUrl: imageUrl.trim(),
+        moodTheme: input.moodTheme,
+        imageUrl: input.imageUrl.trim(),
       });
-      toast.success("Saved mood and art.");
-      setTransform(null);
       await refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save mood");
@@ -483,7 +474,10 @@ export default function PartsBinder({
               dropTarget={dropTargetId === entry.partId}
               dragging={dragId === entry.partId}
               showActions={filter !== "archived"}
-              onOpen={() => setSelectedId(entry.partId)}
+              onOpen={() => {
+                setSelectedId(entry.partId);
+                setInspectFlipped(false);
+              }}
               onFlip={() => toggleFlip(entry.partId)}
               onTogglePin={() => void togglePin(entry)}
               onToggleWorkspace={() => toggleChecked(entry.partId)}
@@ -569,164 +563,41 @@ export default function PartsBinder({
       )}
 
       {selected && (
-        <div className="fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-6">
-          <button
-            type="button"
-            className="absolute inset-0 bg-black/40"
-            aria-label="Close part"
-            onClick={() => {
-              setSelectedId(null);
-              setTransform(null);
-            }}
-          />
-          <div
-            className="relative max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-xl sm:rounded-3xl"
-            data-parts-bank-detail
-          >
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-xl font-semibold text-slate-900">{selected.name}</h3>
-                <p className="text-sm text-slate-500">{partTypeLabel(selected)}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedId(null);
-                  setTransform(null);
-                }}
-                className="rounded-full p-2 hover:bg-slate-100"
-                aria-label="Close part"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mx-auto mb-4 w-full max-w-[320px]">
-              <PartMoodCard
-                entry={selected}
-                showActions={false}
-                onOpen={() => undefined}
-              />
-            </div>
-
-            {isActiveBankStatus(selected.status) && (
-              <div className="grid grid-cols-2 gap-2" data-parts-bank-transform>
-                <button
-                  type="button"
-                  onClick={() => openFocus(selected.partId)}
-                  className="col-span-2 rounded-full bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
-                  data-parts-open-focus
-                >
-                  Open Focus Session
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRoleName(selected.name);
-                    setRoleType(selected.partType || "custom");
-                    setRoleCustomType(selected.customPartType || "");
-                    setNote("");
-                    setTransform("role");
-                  }}
-                  className="rounded-full bg-slate-100 px-3 py-2 text-sm font-medium"
-                >
-                  Role
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoodTheme(selected.moodTheme || "sunrise");
-                    setImageUrl(partImageSrc(selected) || "");
-                    setTransform("mood");
-                  }}
-                  className="rounded-full bg-slate-100 px-3 py-2 text-sm font-medium"
-                >
-                  Mood / Art
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void togglePin(selected)}
-                  className="rounded-full bg-slate-100 px-3 py-2 text-sm font-medium"
-                >
-                  {selected.pinned ? "Pinned" : "Pin to Dashboard"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleChecked(selected.partId)}
-                  className="rounded-full bg-slate-100 px-3 py-2 text-sm font-medium"
-                >
-                  {checkedIds.includes(selected.partId) ? "✓ Selected" : "+ Workspace"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSplitRows([
-                      { name: "", partType: selected.partType || "custom" },
-                      { name: "", partType: selected.partType || "custom" },
-                    ]);
-                    setNote("");
-                    setTransform("split");
-                  }}
-                  className="rounded-full bg-slate-100 px-3 py-2 text-sm font-medium"
-                >
-                  Split Part
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void runArchive(selected)}
-                  className="rounded-full bg-slate-100 px-3 py-2 text-sm font-medium"
-                >
-                  Archive
-                </button>
-              </div>
-            )}
-
-            {!isActiveBankStatus(selected.status) && (
-              <div className="flex flex-wrap gap-2">
-                {selected.status === "FADED" && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void runRestore(selected)}
-                    className="rounded-full bg-slate-900 px-3 py-2 text-sm font-medium text-white"
-                  >
-                    Restore
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void runPermanentDelete(selected)}
-                  className="rounded-full px-3 py-2 text-sm font-medium text-rose-600"
-                >
-                  Permanently delete
-                </button>
-              </div>
-            )}
-
-            <div className="mt-5">
-              <h4 className="mb-2 text-sm font-semibold text-slate-900">
-                Transformation history
-              </h4>
-              <div className="space-y-2" data-parts-bank-history>
-                {(selected.history ?? []).length === 0 && (
-                  <p className="text-sm text-slate-500">No transformations yet.</p>
-                )}
-                {(selected.history ?? []).map((item, index) => (
-                  <div
-                    key={`${item.at}-${index}`}
-                    className="rounded-xl bg-slate-50 px-3 py-2"
-                  >
-                    <p className="text-sm text-slate-800">{item.summary}</p>
-                    {item.note && (
-                      <p className="mt-1 text-xs text-slate-500">{item.note}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {transform === "role" && (
+        <PartInspectModal
+          entry={selected}
+          selected={checkedIds.includes(selected.partId)}
+          busy={busy}
+          flipped={inspectFlipped}
+          onFlip={() => setInspectFlipped((value) => !value)}
+          onClose={() => {
+            setSelectedId(null);
+            setInspectFlipped(false);
+            setTransform(null);
+          }}
+          onOpenFocus={() => openFocus(selected.partId)}
+          onToggleWorkspace={() => toggleChecked(selected.partId)}
+          onTogglePin={() => void togglePin(selected)}
+          onArchive={() => void runArchive(selected)}
+          onRestore={() => void runRestore(selected)}
+          onPermanentDelete={() => void runPermanentDelete(selected)}
+          onSaveMood={saveMood}
+          onOpenRole={() => {
+            setRoleName(selected.name);
+            setRoleType(selected.partType || "custom");
+            setRoleCustomType(selected.customPartType || "");
+            setNote("");
+            setTransform("role");
+          }}
+          onOpenSplit={() => {
+            setSplitRows([
+              { name: "", partType: selected.partType || "custom" },
+              { name: "", partType: selected.partType || "custom" },
+            ]);
+            setNote("");
+            setTransform("split");
+          }}
+          roleForm={
+            transform === "role" ? (
               <form
                 className="mt-4 space-y-3"
                 onSubmit={(event) => {
@@ -772,63 +643,10 @@ export default function PartsBinder({
                   Save Role
                 </button>
               </form>
-            )}
-
-            {transform === "mood" && (
-              <form
-                className="mt-4 space-y-3"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void saveMood();
-                }}
-              >
-                <div className="grid grid-cols-5 gap-2">
-                  {MOOD_THEMES.map((theme) => (
-                    <button
-                      key={theme.id}
-                      type="button"
-                      onClick={() => setMoodTheme(theme.id)}
-                      className={`h-10 rounded-xl ${
-                        moodTheme === theme.id ? "ring-2 ring-slate-900" : ""
-                      }`}
-                      style={{ background: theme.surface }}
-                      aria-label={theme.label}
-                    />
-                  ))}
-                </div>
-                <input
-                  value={imageUrl}
-                  onChange={(event) => setImageUrl(event.target.value)}
-                  placeholder="Image URL"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                />
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    if (!file) return;
-                    const reader = new FileReader();
-                    reader.onload = () => {
-                      if (typeof reader.result === "string") {
-                        setImageUrl(reader.result);
-                      }
-                    };
-                    reader.readAsDataURL(file);
-                  }}
-                  className="w-full text-sm"
-                />
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
-                >
-                  Save Mood / Art
-                </button>
-              </form>
-            )}
-
-            {transform === "split" && (
+            ) : null
+          }
+          splitForm={
+            transform === "split" ? (
               <form
                 className="mt-4 space-y-3"
                 onSubmit={(event) => {
@@ -880,9 +698,9 @@ export default function PartsBinder({
                   Split Part
                 </button>
               </form>
-            )}
-          </div>
-        </div>
+            ) : null
+          }
+        />
       )}
 
       {transform === "merge" && (

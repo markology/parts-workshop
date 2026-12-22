@@ -1,18 +1,23 @@
 "use client";
 
-import type { DragEvent } from "react";
-import { Pin, RotateCw } from "lucide-react";
+import type { DragEvent, MouseEvent, ReactNode } from "react";
+import { Pin } from "lucide-react";
 import type { DecryptedPartsBankEntry } from "@/lib/partsBank";
-import { moodThemeFor, partImageSrc } from "./moodThemes";
+import CardArtwork from "./CardArtwork";
+import { moodThemeFor, partRoleLabel } from "./moodThemes";
+import "./partsCards.css";
+
+type CardSize = "grid" | "mini" | "zoomed";
 
 type Props = {
   entry: DecryptedPartsBankEntry;
   flipped?: boolean;
   selected?: boolean;
-  compact?: boolean;
+  size?: CardSize;
   dropTarget?: boolean;
   dragging?: boolean;
   showActions?: boolean;
+  backContent?: ReactNode;
   onFlip?: () => void;
   onOpen?: () => void;
   onTogglePin?: () => void;
@@ -23,40 +28,28 @@ type Props = {
   onDrop?: (event: DragEvent) => void;
 };
 
-function roleLabel(entry: DecryptedPartsBankEntry): string {
-  if (entry.partType === "custom" && entry.customPartType) {
-    return entry.customPartType;
-  }
-  return entry.partType || "custom";
-}
-
-function aboutSnippet(entry: DecryptedPartsBankEntry): string {
+function quotedSummary(entry: DecryptedPartsBankEntry): string {
   if (entry.scratchpad?.trim()) return entry.scratchpad.trim();
-  const needs = (entry.needs ?? []).filter(Boolean);
-  if (needs.length > 0) return `Needs ${needs.slice(0, 2).join(", ")}`;
   const fears = (entry.fears ?? []).filter(Boolean);
-  if (fears.length > 0) return `Fears ${fears.slice(0, 2).join(", ")}`;
+  if (fears.length > 0) return fears.slice(0, 2).join(", ");
   return "This part is ready for a closer look.";
 }
 
-function formatUpdated(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Recently";
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+function needsSnippet(entry: DecryptedPartsBankEntry): string {
+  const needs = (entry.needs ?? []).filter(Boolean);
+  if (needs.length === 0) return "Still getting to know this part.";
+  return needs.slice(0, 3).join(", ");
 }
 
 export default function PartMoodCard({
   entry,
   flipped = false,
   selected = false,
-  compact = false,
+  size = "grid",
   dropTarget = false,
   dragging = false,
   showActions = true,
+  backContent,
   onFlip,
   onOpen,
   onTogglePin,
@@ -66,16 +59,37 @@ export default function PartMoodCard({
   onDragOver,
   onDrop,
 }: Props) {
-  const theme = moodThemeFor(entry.partId, entry.moodTheme);
-  const image = partImageSrc(entry);
+  const role = partRoleLabel(entry);
+  const theme = moodThemeFor(entry.partId, entry.moodTheme, role);
+  const mini = size === "mini";
+  const zoomed = size === "zoomed";
+  const height = zoomed ? 374 : mini ? 148 : 248;
+  const width = zoomed ? 268 : mini ? 132 : undefined;
+  const artHeight = zoomed ? 248 : mini ? 92 : 148;
+  const radius = zoomed ? 22 : mini ? 16 : 18;
+  const padding = mini ? 8 : 10;
+  const border = dropTarget
+    ? `2.5px solid ${theme.frame}`
+    : selected || zoomed
+      ? `${zoomed ? "2.5px" : "2px"} solid ${theme.frame}`
+      : "1.5px solid rgba(30,28,24,0.10)";
+
+  const stop = (event: MouseEvent) => {
+    event.stopPropagation();
+  };
 
   return (
     <div
-      className={`relative ${compact ? "h-[168px] w-[132px] shrink-0" : "aspect-[5/7]"} ${
+      className={`ps-collectible relative ${mini ? "shrink-0" : "w-full"} ${
         dragging ? "opacity-60" : ""
       }`}
-      style={{ perspective: "1200px" }}
+      style={{
+        height,
+        width,
+        perspective: "1200px",
+      }}
       data-parts-bank-entry={entry.name}
+      data-selected={selected ? "true" : "false"}
       draggable={Boolean(onDragStart)}
       onDragStart={(event) => {
         event.dataTransfer.setData("text/plain", entry.partId);
@@ -87,7 +101,14 @@ export default function PartMoodCard({
       onDrop={onDrop}
     >
       {dropTarget && (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-[22px] bg-amber-100/80 text-sm font-semibold text-amber-900 ring-2 ring-amber-400">
+        <div
+          className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center text-sm font-semibold"
+          style={{
+            borderRadius: radius,
+            background: "rgba(255,255,255,0.72)",
+            color: theme.frame,
+          }}
+        >
           Drop to Merge
         </div>
       )}
@@ -99,118 +120,202 @@ export default function PartMoodCard({
         }}
       >
         <article
-          className={`absolute inset-0 flex flex-col overflow-hidden rounded-[22px] border border-white/70 bg-white shadow-[0_12px_28px_rgba(15,23,42,0.10)] ${
-            selected ? "ring-2 ring-indigo-400 ring-offset-2" : ""
-          }`}
-          style={{ backfaceVisibility: "hidden" }}
+          className="absolute inset-0 flex flex-col"
+          style={{
+            backfaceVisibility: "hidden",
+            borderRadius: radius,
+            padding,
+            background: "#fffdf9",
+            border,
+            boxShadow: zoomed
+              ? `0 26px 60px rgba(0,0,0,0.32), 0 0 34px ${theme.glow}`
+              : "0 10px 22px rgba(30,28,24,0.08)",
+          }}
+          onMouseEnter={(event) => {
+            if (zoomed) return;
+            event.currentTarget.style.boxShadow = `0 14px 28px rgba(30,28,24,0.11), 0 0 18px ${theme.glow}`;
+          }}
+          onMouseLeave={(event) => {
+            if (zoomed) return;
+            event.currentTarget.style.boxShadow =
+              "0 10px 22px rgba(30,28,24,0.08)";
+          }}
         >
           <button
             type="button"
             onClick={onOpen}
-            className="relative flex min-h-0 flex-1 flex-col text-left"
+            className="relative block w-full text-left"
           >
-            <div
-              className="relative flex min-h-[58%] items-end overflow-hidden"
-              style={{ background: theme.surface }}
-            >
-              {image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={image}
-                  alt=""
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-              ) : (
-                <div
-                  className="absolute inset-0 flex items-center justify-center text-4xl font-semibold"
-                  style={{ color: theme.ink }}
-                >
-                  {(entry.name || "?").slice(0, 1).toUpperCase()}
-                </div>
-              )}
-            </div>
-            <div className={`flex flex-col gap-1 ${compact ? "px-2 py-2" : "px-3 py-3"}`}>
-              <h2
-                className={`truncate font-semibold text-slate-900 ${
-                  compact ? "text-xs" : "text-sm sm:text-base"
-                }`}
+            <CardArtwork
+              partId={entry.partId}
+              moodTheme={entry.moodTheme}
+              role={role}
+              imageUrl={entry.imageUrl}
+              image={entry.image}
+              height={artHeight}
+            />
+            {entry.pinned && !mini && (
+              <span
+                className="absolute left-2 top-2 inline-flex h-6 w-6 items-center justify-center rounded-full"
+                style={{
+                  background: "rgba(255,255,255,0.92)",
+                  color: theme.frame,
+                  boxShadow: "0 4px 10px rgba(30,28,24,0.12)",
+                }}
+                aria-label="Pinned"
               >
-                {entry.name}
-              </h2>
-              <span className="w-fit rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
-                {roleLabel(entry)}
+                <Pin className="h-3 w-3" />
               </span>
-            </div>
+            )}
           </button>
           {showActions && (
-            <div className={`flex flex-col gap-1.5 ${compact ? "px-2 pb-2" : "px-2.5 pb-2.5"}`}>
-              <div className="flex items-center gap-1">
+            <div className="ps-card-actions absolute right-3 top-3 z-10 flex items-center gap-1.5">
+              {onToggleWorkspace && (
                 <button
                   type="button"
-                  onClick={onTogglePin}
-                  className={`inline-flex min-w-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-medium ${
-                    entry.pinned
-                      ? "bg-amber-100 text-amber-900"
-                      : "bg-slate-100 text-slate-600"
+                  onClick={(event) => {
+                    stop(event);
+                    onToggleWorkspace();
+                  }}
+                  className={`rounded-full font-semibold ${
+                    mini ? "px-2 py-0.5 text-[9px]" : "px-2.5 py-1 text-[10px]"
                   }`}
-                  aria-label={entry.pinned ? "Pinned" : "Pin to Dashboard"}
-                  data-parts-pin
+                  style={{
+                    background: selected ? theme.frame : "rgba(255,255,255,0.92)",
+                    color: selected ? "#fff" : "#3f3a34",
+                    boxShadow: "0 4px 10px rgba(30,28,24,0.12)",
+                  }}
+                  data-parts-workspace-toggle
                 >
-                  <Pin className="h-3 w-3 shrink-0" />
-                  <span className="truncate">
-                    {entry.pinned ? "Pinned" : "Pin to Dashboard"}
-                  </span>
+                  {selected ? "✓ Selected" : "+ Workspace"}
                 </button>
+              )}
+              {onFlip && (
                 <button
                   type="button"
-                  onClick={onFlip}
-                  className="ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700"
+                  onClick={(event) => {
+                    stop(event);
+                    onFlip();
+                  }}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-sm"
+                  style={{
+                    background: "rgba(255,255,255,0.92)",
+                    color: "#3f3a34",
+                    boxShadow: "0 4px 10px rgba(30,28,24,0.12)",
+                  }}
                   aria-label="Flip card"
                   data-parts-flip
                 >
-                  <RotateCw className="h-3.5 w-3.5" />
+                  ↻
                 </button>
-              </div>
-              <button
-                type="button"
-                onClick={onToggleWorkspace}
-                className={`w-full rounded-full px-2 py-1 text-[10px] font-semibold ${
-                  selected
-                    ? "bg-indigo-600 text-white"
-                    : "bg-slate-900 text-white"
-                }`}
-                data-parts-workspace-toggle
-              >
-                {selected ? "✓ Selected" : "+ Workspace"}
-              </button>
+              )}
             </div>
           )}
+          {!entry.pinned && onTogglePin && showActions && !mini && (
+            <button
+              type="button"
+              onClick={(event) => {
+                stop(event);
+                onTogglePin();
+              }}
+              className="ps-card-actions absolute left-3 top-3 z-10 inline-flex h-6 w-6 items-center justify-center rounded-full"
+              style={{
+                background: "rgba(255,255,255,0.92)",
+                color: theme.frame,
+                boxShadow: "0 4px 10px rgba(30,28,24,0.12)",
+              }}
+              aria-label="Pin to Dashboard"
+              data-parts-pin
+            >
+              <Pin className="h-3 w-3" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpen}
+            className="flex flex-1 flex-col items-center justify-center px-1 pt-2 text-center"
+          >
+            <h2
+              className="w-full truncate"
+              style={{
+                fontSize: mini ? 13 : 15.5,
+                fontWeight: 600,
+                letterSpacing: "-0.015em",
+                color: "#2a2622",
+              }}
+            >
+              {entry.name}
+            </h2>
+            <p
+              className="mt-1 w-full truncate uppercase"
+              style={{
+                fontSize: 11,
+                fontWeight: 600,
+                letterSpacing: "0.06em",
+                color: theme.frame,
+              }}
+            >
+              {role}
+            </p>
+          </button>
         </article>
         <article
-          className="absolute inset-0 flex flex-col overflow-hidden rounded-[22px] border border-white/70 bg-white p-3 shadow-[0_12px_28px_rgba(15,23,42,0.10)]"
+          className="absolute inset-0 flex flex-col"
           style={{
             backfaceVisibility: "hidden",
             transform: "rotateY(180deg)",
+            borderRadius: radius,
+            padding: zoomed ? 16 : 12,
+            background: "#fffdf9",
+            border,
+            boxShadow: zoomed
+              ? `0 26px 60px rgba(0,0,0,0.32), 0 0 34px ${theme.glow}`
+              : "0 10px 22px rgba(30,28,24,0.08)",
           }}
+          onClick={zoomed ? onFlip : undefined}
         >
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-            About this part
-          </p>
-          <p className="mt-2 line-clamp-6 text-sm leading-relaxed text-slate-700">
-            {aboutSnippet(entry)}
-          </p>
-          <p className="mt-auto text-[11px] text-slate-500">
-            Last updated {formatUpdated(entry.updatedAt)}
-          </p>
-          {showActions && (
-            <button
-              type="button"
-              onClick={onFlip}
-              className="mt-3 inline-flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-700"
-              aria-label="Flip card"
-            >
-              <RotateCw className="h-3.5 w-3.5" />
-            </button>
+          {backContent ? (
+            backContent
+          ) : (
+            <>
+              <div className="flex items-start justify-between gap-2">
+                <p
+                  className="truncate text-sm font-semibold"
+                  style={{ color: theme.frame }}
+                >
+                  {entry.name}
+                </p>
+                {onFlip && (
+                  <button
+                    type="button"
+                    onClick={onFlip}
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm"
+                    style={{
+                      background: "rgba(255,255,255,0.92)",
+                      color: theme.frame,
+                      boxShadow: "0 4px 10px rgba(30,28,24,0.12)",
+                    }}
+                    aria-label="Flip card"
+                  >
+                    ↻
+                  </button>
+                )}
+              </div>
+              <p className="mt-3 line-clamp-4 text-sm leading-relaxed text-[#4b453e]">
+                “{quotedSummary(entry)}”
+              </p>
+              <p className="mt-3 text-xs leading-relaxed text-[#5c564e]">
+                <span className="font-semibold">Needs:</span> {needsSnippet(entry)}
+              </p>
+              <button
+                type="button"
+                onClick={onOpen}
+                className="mt-auto text-center text-xs font-semibold"
+                style={{ color: theme.frame }}
+              >
+                Click to open details
+              </button>
+            </>
           )}
         </article>
       </div>

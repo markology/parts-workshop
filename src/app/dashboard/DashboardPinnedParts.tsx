@@ -67,23 +67,16 @@ export default function DashboardPinnedParts() {
           {"Pin parts you're working with regularly to keep them close"}
         </Link>
       ) : (
-        <div className="flex gap-3 overflow-x-auto pb-2">
+        <div className="flex gap-3 overflow-x-auto overflow-y-visible px-1 py-2">
           {pinned.map((entry) => (
-            <div key={entry.partId} className="flex flex-col gap-2">
-              <PartMoodCard
-                entry={entry}
-                compact
-                showActions={false}
-                onOpen={() => router.push(`/parts/${entry.partId}/focus`)}
-              />
-              <button
-                type="button"
-                onClick={() => void startWorkspace(entry.partId)}
-                className="rounded-full bg-white px-2 py-1 text-[10px] font-semibold text-slate-700"
-              >
-                + Workspace
-              </button>
-            </div>
+            <PartMoodCard
+              key={entry.partId}
+              entry={entry}
+              size="mini"
+              showActions
+              onOpen={() => router.push(`/parts/${entry.partId}/focus`)}
+              onToggleWorkspace={() => void startWorkspace(entry.partId)}
+            />
           ))}
         </div>
       )}

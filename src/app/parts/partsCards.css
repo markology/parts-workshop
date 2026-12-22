@@ -1,0 +1,82 @@
+@keyframes psAuraBreath {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.9;
+  }
+}
+
+@keyframes psCardSummon {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes psPanelUnfurl {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.ps-collectible {
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+
+.ps-collectible:hover {
+  transform: translateY(-5px);
+}
+
+.ps-card-actions {
+  opacity: 1;
+}
+
+@media (max-width: 640px) {
+  .ps-card-actions button[data-parts-workspace-toggle] {
+    padding: 3px 7px;
+    font-size: 9px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ps-card-actions {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 140ms ease;
+  }
+
+  .ps-collectible:hover .ps-card-actions,
+  .ps-collectible[data-selected="true"] .ps-card-actions,
+  .ps-collectible:focus-within .ps-card-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.ps-aura-breath {
+  animation: psAuraBreath 2.8s ease-in-out infinite;
+}
+
+.ps-card-summon {
+  animation: psCardSummon 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.ps-panel-unfurl {
+  animation: psPanelUnfurl 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
