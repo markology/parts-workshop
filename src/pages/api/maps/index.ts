@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/authOptions";
 import { prisma } from "@/lib/prisma";
 import type { NextApiRequest, NextApiResponse } from "next";
 import {
+  CanvasPayloadValidationError,
   createEncryptedMap,
   listEncryptedMaps,
 } from "@/lib/canvasAdapter/server";
@@ -57,6 +58,9 @@ export default async function handler(
       }
       if (error instanceof DalNotFoundError) {
         return res.status(404).json({ error: "Not found" });
+      }
+      if (error instanceof CanvasPayloadValidationError) {
+        return res.status(400).json({ error: error.message });
       }
       return res.status(500).json({ error: "Failed to create map" });
     }

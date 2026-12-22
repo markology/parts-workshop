@@ -4,7 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/authOptions";
 import { NextApiRequest, NextApiResponse } from "next";
-import { persistEncryptedCanvas } from "@/lib/canvasAdapter/server";
+import {
+  CanvasPayloadValidationError,
+  persistEncryptedCanvas,
+} from "@/lib/canvasAdapter/server";
 import type { EncryptedCanvasWrite } from "@/lib/canvasAdapter/types";
 import { DalAuthorizationError, DalNotFoundError } from "@/lib/dal/errors";
 
@@ -64,6 +67,9 @@ export default async function handler(
       }
       if (err instanceof DalNotFoundError) {
         return res.status(404).json({ error: "Map not found" });
+      }
+      if (err instanceof CanvasPayloadValidationError) {
+        return res.status(400).json({ error: err.message });
       }
       console.error("Encrypted save error");
       res.status(500).json({ error: "Save failed" });

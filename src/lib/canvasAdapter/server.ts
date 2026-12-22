@@ -14,6 +14,13 @@ import {
 } from "./types";
 import { isEncryptedPayload } from "./payloads";
 
+export class CanvasPayloadValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CanvasPayloadValidationError";
+  }
+}
+
 function asSnapshotFromLegacy(map: {
   title: string;
   nodes: Prisma.JsonValue;
@@ -123,17 +130,19 @@ export async function listEncryptedMaps(
 
 function assertEncryptedWrite(payload: EncryptedCanvasWrite): void {
   if (!payload.wrappedMapKey || typeof payload.wrappedMapKey !== "string") {
-    throw new Error("wrappedMapKey is required");
+    throw new CanvasPayloadValidationError("wrappedMapKey is required");
   }
   if (!isEncryptedPayload(payload.map)) {
-    throw new Error("Map payload must be encrypted");
+    throw new CanvasPayloadValidationError("Map payload must be encrypted");
   }
   if (!Array.isArray(payload.nodes) || !Array.isArray(payload.edges)) {
-    throw new Error("nodes and edges must be arrays");
+    throw new CanvasPayloadValidationError("nodes and edges must be arrays");
   }
   for (const node of payload.nodes) {
     if (!node.canvasId || !isEncryptedPayload(node)) {
-      throw new Error("Each node must include canvasId and ciphertext");
+      throw new CanvasPayloadValidationError(
+        "Each node must include canvasId and ciphertext"
+      );
     }
   }
   for (const edge of payload.edges) {
@@ -143,14 +152,42 @@ function assertEncryptedWrite(payload: EncryptedCanvasWrite): void {
       !edge.targetCanvasId ||
       !isEncryptedPayload(edge)
     ) {
-      throw new Error("Each edge must include canvas ids and ciphertext");
+      throw new CanvasPayloadValidationError(
+        "Each edge must include canvas ids and ciphertext"
+      );
     }
   }
   for (const part of payload.parts ?? []) {
     if (!part.canvasId || !isEncryptedPayload(part)) {
-      throw new Error("Each part must include canvasId and ciphertext");
+      throw new CanvasPayloadValidationError(
+        "Each part must include canvasId and ciphertext"
+      );
     }
   }
+}
+
+const ENCRYPTED_PART_PLAINTEXT_WIPE = {
+  title: ENCRYPTED_PLACEHOLDER,
+  name: ENCRYPTED_PLACEHOLDER,
+  image: null,
+  customPartType: null,
+  age: null,
+  gender: null,
+  scratchpad: null,
+  needs: [] as string[],
+  fears: [] as string[],
+  customImpressionBuckets: {},
+};
+
+function encryptedPartWriteData(part: EncryptedCanvasWrite["parts"][number]) {
+  return {
+    ...ENCRYPTED_PART_PLAINTEXT_WIPE,
+    partType: "custom",
+    ciphertext: part.ciphertext,
+    iv: part.iv,
+    keyVersion: part.keyVersion,
+    schemaVersion: part.schemaVersion,
+  };
 }
 
 export async function persistEncryptedCanvas(
@@ -158,7 +195,7 @@ export async function persistEncryptedCanvas(
   actorUserId: string,
   mapId: string,
   payload: EncryptedCanvasWrite
-): Promise<EncryptedCanvasRead> {
+): Promise<{ id: string }> {
   assertEncryptedWrite(payload);
   const { mapOwnerId } = await assertMapAccess(db, actorUserId, mapId, "write");
 
@@ -168,7 +205,9 @@ export async function persistEncryptedCanvas(
       !canvasNodeIds.has(edge.sourceCanvasId) ||
       !canvasNodeIds.has(edge.targetCanvasId)
     ) {
-      throw new Error("Edge references a missing canvas node");
+      throw new CanvasPayloadValidationError(
+        "Edge references a missing canvas node"
+      );
     }
   }
 
@@ -191,67 +230,66 @@ export async function persistEncryptedCanvas(
       },
     });
 
-    for (const part of payload.parts ?? []) {
-      const partId = dbPartId(mapId, part.canvasId);
-      const existing = await tx.part.findUnique({ where: { id: partId } });
-      if (existing && existing.userId !== mapOwnerId) {
-        throw new DalAuthorizationError("Cannot write another user's part");
-      }
-      const data = {
-        title: ENCRYPTED_PLACEHOLDER,
-        name: ENCRYPTED_PLACEHOLDER,
-        partType: "custom",
-        image: null,
-        customPartType: null,
-        age: null,
-        gender: null,
-        scratchpad: null,
-        needs: [] as string[],
-        fears: [] as string[],
-        customImpressionBuckets: {},
-        ciphertext: part.ciphertext,
-        iv: part.iv,
-        keyVersion: part.keyVersion,
-        schemaVersion: part.schemaVersion,
-      };
-      if (existing) {
-        await tx.part.update({ where: { id: partId }, data });
-      } else {
-        await tx.part.create({
-          data: {
+    const parts = payload.parts ?? [];
+    if (parts.length > 0) {
+      const scopedPartIds = parts.map((part) => dbPartId(mapId, part.canvasId));
+      const legacyCanvasIds = parts.map((part) => part.canvasId);
+      const existingParts = await tx.part.findMany({
+        where: { id: { in: [...scopedPartIds, ...legacyCanvasIds] } },
+        select: { id: true, userId: true },
+      });
+      const existingById = new Map(
+        existingParts.map((part) => [part.id, part])
+      );
+
+      const partsToCreate: Array<
+        ReturnType<typeof encryptedPartWriteData> & {
+          id: string;
+          userId: string;
+        }
+      > = [];
+      const partUpdates: Array<Promise<unknown>> = [];
+
+      for (const part of parts) {
+        const partId = dbPartId(mapId, part.canvasId);
+        const existing = existingById.get(partId);
+        if (existing && existing.userId !== mapOwnerId) {
+          throw new DalAuthorizationError("Cannot write another user's part");
+        }
+        const data = encryptedPartWriteData(part);
+        if (existing) {
+          partUpdates.push(tx.part.update({ where: { id: partId }, data }));
+        } else {
+          partsToCreate.push({
             id: partId,
             userId: mapOwnerId,
             ...data,
-          },
-        });
+          });
+        }
+
+        // Pre-PR-7 seed maps stored plaintext Part rows keyed by canvas id.
+        const legacyPart = existingById.get(part.canvasId);
+        if (legacyPart && legacyPart.userId === mapOwnerId) {
+          partUpdates.push(
+            tx.part.update({
+              where: { id: part.canvasId },
+              data: ENCRYPTED_PART_PLAINTEXT_WIPE,
+            })
+          );
+        }
       }
 
-      // Pre-PR-7 seed maps stored plaintext Part rows keyed by canvas id.
-      const legacyPart = await tx.part.findUnique({
-        where: { id: part.canvasId },
-      });
-      if (legacyPart && legacyPart.userId === mapOwnerId) {
-        await tx.part.update({
-          where: { id: part.canvasId },
-          data: {
-            title: ENCRYPTED_PLACEHOLDER,
-            name: ENCRYPTED_PLACEHOLDER,
-            image: null,
-            customPartType: null,
-            age: null,
-            gender: null,
-            scratchpad: null,
-            needs: [],
-            fears: [],
-            customImpressionBuckets: {},
-          },
-        });
+      if (partsToCreate.length > 0) {
+        await tx.part.createMany({ data: partsToCreate });
+      }
+      if (partUpdates.length > 0) {
+        await Promise.all(partUpdates);
       }
     }
 
-    for (const node of payload.nodes) {
-      await tx.node.create({
-        data: {
+    if (payload.nodes.length > 0) {
+      await tx.node.createMany({
+        data: payload.nodes.map((node) => ({
           id: dbNodeId(mapId, node.canvasId),
           mapId,
           userId: mapOwnerId,
@@ -263,13 +301,13 @@ export async function persistEncryptedCanvas(
           iv: node.iv,
           keyVersion: node.keyVersion,
           schemaVersion: node.schemaVersion,
-        },
+        })),
       });
     }
 
-    for (const edge of payload.edges) {
-      await tx.edge.create({
-        data: {
+    if (payload.edges.length > 0) {
+      await tx.edge.createMany({
+        data: payload.edges.map((edge) => ({
           id: dbEdgeId(mapId, edge.canvasId),
           mapId,
           userId: mapOwnerId,
@@ -281,12 +319,12 @@ export async function persistEncryptedCanvas(
           iv: edge.iv,
           keyVersion: edge.keyVersion,
           schemaVersion: edge.schemaVersion,
-        },
+        })),
       });
     }
   });
 
-  return loadEncryptedCanvas(db, actorUserId, mapId);
+  return { id: mapId };
 }
 
 export async function createEncryptedMap(
@@ -307,7 +345,8 @@ export async function createEncryptedMap(
     schemaVersion: payload.map.schemaVersion,
   });
 
-  return persistEncryptedCanvas(db, actorUserId, created.id, payload);
+  await persistEncryptedCanvas(db, actorUserId, created.id, payload);
+  return loadEncryptedCanvas(db, actorUserId, created.id);
 }
 
 export async function deleteEncryptedMap(

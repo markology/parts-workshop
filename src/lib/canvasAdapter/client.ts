@@ -35,6 +35,7 @@ export class VaultLockedError extends Error {
 }
 
 const titleByMapId = new Map<string, string>();
+const wrappedMapKeyByMapId = new Map<string, string>();
 
 export function rememberMapTitle(mapId: string, title: string): void {
   if (title) titleByMapId.set(mapId, title);
@@ -44,13 +45,37 @@ export function recalledMapTitle(mapId: string): string {
   return titleByMapId.get(mapId) ?? "";
 }
 
+export function rememberWrappedMapKey(
+  mapId: string,
+  wrappedMapKey: string | null | undefined
+): void {
+  if (wrappedMapKey) wrappedMapKeyByMapId.set(mapId, wrappedMapKey);
+}
+
+export function recalledWrappedMapKey(mapId: string): string | null {
+  return wrappedMapKeyByMapId.get(mapId) ?? null;
+}
+
+export function forgetCanvasMapMemory(mapId: string): void {
+  titleByMapId.delete(mapId);
+  wrappedMapKeyByMapId.delete(mapId);
+}
+
+/** Drop in-memory titles and wrapped map keys after vault lock / reset. */
+export function clearCanvasAdapterMemory(): void {
+  titleByMapId.clear();
+  wrappedMapKeyByMapId.clear();
+}
+
 async function requireMasterKey(): Promise<CryptoKey> {
   const state = await ensureVaultUnlocked();
   if (state.status !== "unlocked") {
+    clearCanvasAdapterMemory();
     throw new VaultLockedError();
   }
   const masterKey = getMasterKey();
   if (!masterKey) {
+    clearCanvasAdapterMemory();
     throw new VaultLockedError();
   }
   return masterKey;
@@ -64,18 +89,21 @@ async function ensureMapDek(
   const masterKey = await requireMasterKey();
 
   if (held && wrappedMapKey) {
+    rememberWrappedMapKey(mapId, wrappedMapKey);
     return { dek: held, wrappedMapKey };
   }
 
   if (wrappedMapKey) {
     const dek = await unwrapMapDek(wrappedMapKey, masterKey, true);
     setMapDek(mapId, dek);
+    rememberWrappedMapKey(mapId, wrappedMapKey);
     return { dek, wrappedMapKey };
   }
 
   const dek = await generateMapDek(true);
   const wrapped = await wrapMapDek(dek, masterKey);
   setMapDek(mapId, dek);
+  rememberWrappedMapKey(mapId, wrapped);
   return { dek, wrappedMapKey: wrapped };
 }
 
@@ -180,6 +208,7 @@ export async function loadCanvasMap(mapId: string): Promise<
   }
 
   rememberMapTitle(encrypted.id, snapshot.title);
+  rememberWrappedMapKey(encrypted.id, encrypted.wrappedMapKey);
 
   return {
     id: encrypted.id,
@@ -204,11 +233,15 @@ export async function saveCanvasMap(
 ): Promise<CanvasSnapshot & { id: string }> {
   await requireMasterKey();
 
-  let wrapped = existingWrappedMapKey ?? null;
-  if (wrapped === undefined || wrapped === null) {
+  let wrapped =
+    existingWrappedMapKey !== undefined
+      ? existingWrappedMapKey
+      : recalledWrappedMapKey(mapId);
+  if (!wrapped && existingWrappedMapKey === undefined) {
     try {
       const current = await fetchEncryptedMap(mapId);
       wrapped = current.wrappedMapKey;
+      rememberWrappedMapKey(mapId, current.wrappedMapKey);
     } catch {
       wrapped = null;
     }
@@ -225,6 +258,7 @@ export async function saveCanvasMap(
     snapshotWithTitle,
     wrapped
   );
+  rememberWrappedMapKey(mapId, encrypted.wrappedMapKey);
   const res = await fetch(`/api/maps/${mapId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
@@ -259,6 +293,7 @@ export async function createCanvasMap(
   const created = (await res.json()) as EncryptedCanvasRead;
   setMapDek(created.id, dek);
   rememberMapTitle(created.id, snapshot.title);
+  rememberWrappedMapKey(created.id, created.wrappedMapKey ?? wrappedMapKey);
   return { id: created.id, ...snapshot };
 }
 
@@ -285,6 +320,7 @@ export async function listCanvasMaps(): Promise<DecryptedMapListItem[]> {
   const items: DecryptedMapListItem[] = [];
 
   for (const record of records) {
+    rememberWrappedMapKey(record.id, record.wrappedMapKey);
     let snapshot: CanvasSnapshot;
     if (record.legacyPlaintext && !record.ciphertext) {
       snapshot = normalizeCanvasSnapshot(record.legacyPlaintext);
@@ -335,4 +371,5 @@ export async function deleteCanvasMap(mapId: string): Promise<void> {
   if (!res.ok) {
     throw new Error("Failed to delete workspace");
   }
+  forgetCanvasMapMemory(mapId);
 }

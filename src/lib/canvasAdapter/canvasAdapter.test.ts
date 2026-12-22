@@ -16,6 +16,7 @@ import { DalAuthorizationError } from "@/lib/dal/errors";
 import * as maps from "@/lib/dal/maps";
 import { encryptCanvasSnapshot, decryptMapMetadata, decryptCanvasNode, decryptCanvasEdge, decryptPartPayload } from "./payloads";
 import {
+  CanvasPayloadValidationError,
   createEncryptedMap,
   loadEncryptedCanvas,
   persistEncryptedCanvas,
@@ -153,6 +154,15 @@ describe("Canvas Adapter encrypt/persist/decrypt", () => {
     const { masterKey, encrypted } = await encryptForOwner(snapshot);
 
     const created = await createEncryptedMap(db, ownerId, encrypted);
+    expect(created.id).toBeTruthy();
+    expect(created.nodes).toHaveLength(2);
+    const saved = await persistEncryptedCanvas(
+      db,
+      ownerId,
+      created.id,
+      encrypted
+    );
+    expect(saved).toEqual({ id: created.id });
     const loaded = await loadEncryptedCanvas(db, ownerId, created.id);
 
     expect(loaded.wrappedMapKey).toBeTruthy();
@@ -472,5 +482,27 @@ describe("Legacy pre-PR-7 map migration", () => {
     expect(dbDump).not.toContain("Inner Critic");
     expect(dbDump).not.toContain("Keeps standards high");
     expect(dbDump).not.toContain("looking foolish");
+  });
+});
+
+describe("Canvas payload validation", () => {
+  it("throws CanvasPayloadValidationError for incomplete encrypted writes", async () => {
+    const snapshot = sampleSnapshot();
+    const { encrypted } = await encryptForOwner(snapshot);
+    const created = await createEncryptedMap(db, ownerId, encrypted);
+
+    await expect(
+      persistEncryptedCanvas(db, ownerId, created.id, {
+        ...encrypted,
+        wrappedMapKey: "",
+      })
+    ).rejects.toBeInstanceOf(CanvasPayloadValidationError);
+
+    await expect(
+      persistEncryptedCanvas(db, ownerId, created.id, {
+        ...encrypted,
+        nodes: encrypted.nodes.map((node) => ({ ...node, canvasId: "" })),
+      })
+    ).rejects.toBeInstanceOf(CanvasPayloadValidationError);
   });
 });

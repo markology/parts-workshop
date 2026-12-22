@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/authOptions";
 import {
+  CanvasPayloadValidationError,
   deleteEncryptedMap,
   loadEncryptedCanvas,
   persistEncryptedCanvas,
@@ -124,16 +125,8 @@ export default async function handler(
       if (error instanceof DalNotFoundError) {
         return res.status(404).json({ error: "Map not found" });
       }
-      const message =
-        error instanceof Error ? error.message : "Update failed";
-      if (
-        message.includes("Encrypted") ||
-        message.includes("ciphertext") ||
-        message.includes("canvasId") ||
-        message.includes("canvas ids") ||
-        message.includes("wrappedMapKey")
-      ) {
-        return res.status(400).json({ error: message });
+      if (error instanceof CanvasPayloadValidationError) {
+        return res.status(400).json({ error: error.message });
       }
       return res.status(500).json({ error: "Update failed" });
     }
