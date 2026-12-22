@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Plus, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import {
   createPartsBankPart,
@@ -83,6 +83,8 @@ export default function PartsBinder({
   ]);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -109,6 +111,11 @@ export default function PartsBinder({
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      if (searchOpen) {
+        setSearchOpen(false);
+        if (!query.trim()) setQuery("");
+        return;
+      }
       if (transform) {
         setTransform(null);
         return;
@@ -122,7 +129,11 @@ export default function PartsBinder({
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, selectedId, transform, variant]);
+  }, [onClose, query, searchOpen, selectedId, transform, variant]);
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
 
   const scoped = useMemo(() => {
     if (filter === "archived") {
@@ -141,6 +152,15 @@ export default function PartsBinder({
 
   const selected = entries.find((entry) => entry.partId === selectedId) ?? null;
   const selectionMode = filter !== "archived" && checkedIds.length > 0;
+  const activeEntries = entries.filter((entry) => isActiveBankStatus(entry.status));
+  const filterCounts: Record<RoleFilter, number> = {
+    all: activeEntries.length,
+    protectors: activeEntries.filter(isProtector).length,
+    exiles: activeEntries.filter(isExile).length,
+    archived: entries.filter((entry) => !isActiveBankStatus(entry.status)).length,
+  };
+  const sortLabel =
+    PARTS_BANK_SORT_OPTIONS.find((option) => option.id === sort)?.label ?? "Recent";
 
   const toggleChecked = (partId: string) => {
     setCheckedIds((prev) =>
@@ -347,94 +367,122 @@ export default function PartsBinder({
       data-parts-binder
       className={selectionMode ? "pb-44" : undefined}
     >
-      <div className="mb-5 flex flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
+      <div className="mb-6 flex flex-col gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div className="min-w-[9.5rem] shrink-0">
             {variant === "overlay" ? (
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700"
+                className="text-sm text-[#8a837a] hover:text-[#3f3a34]"
                 aria-label="Close Parts Binder"
                 data-parts-binder-close
               >
-                <X className="h-5 w-5" />
+                ← Workspaces
               </button>
             ) : (
               <Link
                 href="/dashboard"
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700"
+                className="text-sm text-[#8a837a] hover:text-[#3f3a34]"
                 data-parts-binder-back
               >
-                <ArrowLeft className="h-4 w-4" />
-                Workspaces
+                ← Workspaces
               </Link>
             )}
-            <h1 className="text-2xl font-semibold leading-none text-slate-900">
-              Parts
+            <h1
+              className="mt-1 text-[#2a2622]"
+              style={{
+                fontSize: 26,
+                fontWeight: 600,
+                letterSpacing: "-0.02em",
+              }}
+            >
+              Your Parts
             </h1>
           </div>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void createNewPart()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white disabled:opacity-50"
-            data-parts-new
-          >
-            <Plus className="h-4 w-4" />
-            New Part
-          </button>
-        </div>
-
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Role filters">
-          {filters.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setFilter(item.id);
-                setCheckedIds([]);
-              }}
-              aria-pressed={filter === item.id}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-                filter === item.id
-                  ? "bg-slate-900 text-white"
-                  : "bg-white text-slate-700"
-              }`}
-              data-parts-filter={item.id}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <label className="relative block w-full sm:max-w-xs">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search"
-              className="w-full rounded-full border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 outline-none"
-            />
-          </label>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Sort parts">
-            {PARTS_BANK_SORT_OPTIONS.map((option) => (
+          <div className="ml-auto flex items-center gap-2 pt-1">
+            {searchOpen || query ? (
+              <input
+                ref={searchInputRef}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onBlur={() => {
+                  if (!query.trim()) setSearchOpen(false);
+                }}
+                placeholder="Search parts..."
+                className="w-[170px] max-w-[min(170px,calc(100vw-8.5rem))] rounded-full border border-[rgba(30,28,24,0.10)] bg-white/70 px-[13px] py-[7px] text-sm text-[#3f3a34] outline-none"
+                data-parts-search-input
+              />
+            ) : (
               <button
-                key={option.id}
                 type="button"
-                onClick={() => setSort(option.id)}
-                aria-pressed={sort === option.id}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-                  sort === option.id
-                    ? "bg-slate-900 text-white"
-                    : "bg-white/80 text-slate-600"
-                }`}
+                onClick={() => setSearchOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(30,28,24,0.10)] bg-white/50 px-[13px] py-[7px] text-sm text-[#6b645c]"
+                data-parts-search
               >
-                {option.label}
+                <Search className="h-3.5 w-3.5" />
+                Search
               </button>
-            ))}
+            )}
+            <label className="relative">
+              <span className="sr-only">Sort parts</span>
+              <select
+                value={sort}
+                onChange={(event) => setSort(event.target.value as PartsBankSort)}
+                className="appearance-none bg-transparent py-[7px] pr-4 text-sm text-[#6b645c] outline-none"
+                aria-label="Sort parts"
+                data-parts-sort
+              >
+                {PARTS_BANK_SORT_OPTIONS.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <span className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-xs text-[#8a837a]">
+                ▾
+              </span>
+            </label>
+            <span className="sr-only">{sortLabel}</span>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Role filters">
+            {filters.map((item) => {
+              const active = filter === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setFilter(item.id);
+                    setCheckedIds([]);
+                  }}
+                  aria-pressed={active}
+                  className="rounded-full px-3 py-1.5 text-sm"
+                  style={{
+                    background: active ? "#fff" : "transparent",
+                    border: active
+                      ? "1px solid rgba(30,28,24,0.14)"
+                      : "1px solid transparent",
+                    boxShadow: active ? "0 2px 6px rgba(0,0,0,0.06)" : "none",
+                    color: active ? "#2a2622" : "#8a837a",
+                  }}
+                  data-parts-filter={item.id}
+                >
+                  {item.label}{" "}
+                  <span className="text-[#b0a89e]">{filterCounts[item.id]}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p
+            className="hidden text-[#8a837a] md:block"
+            style={{ fontSize: 12.5 }}
+          >
+            Click a card to open · Drag one card onto another to merge
+          </p>
         </div>
       </div>
 
@@ -452,15 +500,13 @@ export default function PartsBinder({
         </div>
       )}
 
-      {!loading && !error && visible.length === 0 && (
+      {!loading && !error && visible.length === 0 && filter === "archived" && (
         <p className="py-10 text-center text-sm text-slate-600">
-          {filter === "archived"
-            ? "No archived parts yet."
-            : "No parts here yet. Create a New Part or name a part on a map."}
+          No archived parts yet.
         </p>
       )}
 
-      {!loading && !error && visible.length > 0 && (
+      {!loading && !error && (visible.length > 0 || filter !== "archived") && (
         <div
           className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4 md:gap-5"
           data-parts-card-grid
@@ -505,6 +551,23 @@ export default function PartsBinder({
               }}
             />
           ))}
+          {filter !== "archived" && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void createNewPart()}
+              className="flex h-[248px] w-full flex-col items-center justify-center gap-2 text-[#6b645c] disabled:opacity-50"
+              style={{
+                borderRadius: 18,
+                border: "1.5px dashed rgba(30,28,24,0.22)",
+                background: "transparent",
+              }}
+              data-parts-new
+            >
+              <span className="text-2xl leading-none">+</span>
+              <span className="text-sm font-medium">New Part</span>
+            </button>
+          )}
         </div>
       )}
 
