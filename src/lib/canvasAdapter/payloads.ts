@@ -3,6 +3,7 @@ import {
   encryptPayload,
   type EncryptedPayload,
 } from "@/lib/crypto/payload";
+import { normalizeCanvasSnapshot } from "./legacy";
 import { isPartNode, nodeKindForCanvasNode } from "./nodeKind";
 import type {
   CanvasEdgeLike,
@@ -50,7 +51,14 @@ export function extractPartPayload(node: CanvasNodeLike): PartPayload {
     partType: typeof data.partType === "string" ? data.partType : undefined,
     customPartType:
       typeof data.customPartType === "string" ? data.customPartType : undefined,
-    age: typeof data.age === "number" ? data.age : undefined,
+    age:
+      typeof data.age === "number"
+        ? data.age
+        : typeof data.age === "string" &&
+            data.age.trim() &&
+            !Number.isNaN(Number(data.age))
+          ? Number(data.age)
+          : undefined,
     gender: typeof data.gender === "string" ? data.gender : undefined,
     scratchpad:
       typeof data.scratchpad === "string" ? data.scratchpad : undefined,
@@ -74,6 +82,7 @@ export async function encryptCanvasSnapshot(
   dek: CryptoKey,
   wrappedMapKey: string
 ): Promise<EncryptedCanvasWrite> {
+  snapshot = normalizeCanvasSnapshot(snapshot);
   const map = await encryptPayload(extractMapMetadata(snapshot), dek);
 
   const nodes = await Promise.all(

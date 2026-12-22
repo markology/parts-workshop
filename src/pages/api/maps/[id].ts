@@ -55,7 +55,8 @@ export default async function handler(
   }
 
   const userId = session.user.id;
-  const { id } = req.query;
+  const rawId = req.query.id;
+  const id = Array.isArray(rawId) ? rawId[0] : rawId;
 
   if (!id || typeof id !== "string") {
     return res.status(400).json({ error: "Missing or invalid ID" });
@@ -125,7 +126,13 @@ export default async function handler(
       }
       const message =
         error instanceof Error ? error.message : "Update failed";
-      if (message.includes("Encrypted") || message.includes("ciphertext")) {
+      if (
+        message.includes("Encrypted") ||
+        message.includes("ciphertext") ||
+        message.includes("canvasId") ||
+        message.includes("canvas ids") ||
+        message.includes("wrappedMapKey")
+      ) {
         return res.status(400).json({ error: message });
       }
       return res.status(500).json({ error: "Update failed" });

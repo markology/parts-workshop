@@ -4,7 +4,8 @@ import * as maps from "@/lib/dal/maps";
 import * as nodes from "@/lib/dal/nodes";
 import * as edges from "@/lib/dal/edges";
 import { DalAuthorizationError, DalNotFoundError } from "@/lib/dal/errors";
-import { dbEdgeId, dbNodeId } from "./ids";
+import { dbEdgeId, dbNodeId, dbPartId } from "./ids";
+import { asCanvasArray, normalizeCanvasSnapshot } from "./legacy";
 import {
   ENCRYPTED_PLACEHOLDER,
   type CanvasSnapshot,
@@ -19,12 +20,12 @@ function asSnapshotFromLegacy(map: {
   edges: Prisma.JsonValue;
   sidebarImpressions: Prisma.JsonValue;
 }): CanvasSnapshot {
-  return {
+  return normalizeCanvasSnapshot({
     title: map.title,
-    nodes: Array.isArray(map.nodes) ? (map.nodes as CanvasSnapshot["nodes"]) : [],
-    edges: Array.isArray(map.edges) ? (map.edges as CanvasSnapshot["edges"]) : [],
+    nodes: map.nodes as CanvasSnapshot["nodes"],
+    edges: map.edges as CanvasSnapshot["edges"],
     sidebarImpressions: map.sidebarImpressions ?? {},
-  };
+  });
 }
 
 function hasLegacyPlaintext(map: {
@@ -33,7 +34,7 @@ function hasLegacyPlaintext(map: {
   nodes: Prisma.JsonValue;
 }): boolean {
   if (map.ciphertext) return false;
-  const nodes = Array.isArray(map.nodes) ? map.nodes : [];
+  const nodes = asCanvasArray(map.nodes);
   return Boolean(map.title) || nodes.length > 0;
 }
 
@@ -191,7 +192,8 @@ export async function persistEncryptedCanvas(
     });
 
     for (const part of payload.parts ?? []) {
-      const existing = await tx.part.findUnique({ where: { id: part.canvasId } });
+      const partId = dbPartId(mapId, part.canvasId);
+      const existing = await tx.part.findUnique({ where: { id: partId } });
       if (existing && existing.userId !== mapOwnerId) {
         throw new DalAuthorizationError("Cannot write another user's part");
       }
@@ -213,13 +215,35 @@ export async function persistEncryptedCanvas(
         schemaVersion: part.schemaVersion,
       };
       if (existing) {
-        await tx.part.update({ where: { id: part.canvasId }, data });
+        await tx.part.update({ where: { id: partId }, data });
       } else {
         await tx.part.create({
           data: {
-            id: part.canvasId,
+            id: partId,
             userId: mapOwnerId,
             ...data,
+          },
+        });
+      }
+
+      // Pre-PR-7 seed maps stored plaintext Part rows keyed by canvas id.
+      const legacyPart = await tx.part.findUnique({
+        where: { id: part.canvasId },
+      });
+      if (legacyPart && legacyPart.userId === mapOwnerId) {
+        await tx.part.update({
+          where: { id: part.canvasId },
+          data: {
+            title: ENCRYPTED_PLACEHOLDER,
+            name: ENCRYPTED_PLACEHOLDER,
+            image: null,
+            customPartType: null,
+            age: null,
+            gender: null,
+            scratchpad: null,
+            needs: [],
+            fears: [],
+            customImpressionBuckets: {},
           },
         });
       }
@@ -232,7 +256,9 @@ export async function persistEncryptedCanvas(
           mapId,
           userId: mapOwnerId,
           kind: node.kind,
-          partId: node.partCanvasId ?? null,
+          partId: node.partCanvasId
+            ? dbPartId(mapId, node.partCanvasId)
+            : null,
           ciphertext: node.ciphertext,
           iv: node.iv,
           keyVersion: node.keyVersion,

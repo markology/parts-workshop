@@ -6,6 +6,12 @@ import {
   wrapMapDek,
   unwrapMapDek,
 } from "@/lib/crypto/keys";
+import { wrapMasterKeyWithPassphrase } from "@/lib/crypto/passphrase";
+import {
+  createZeroKnowledgeEnvelope,
+  serializeEnvelope,
+} from "@/lib/crypto/envelope";
+import { unlockWithPassphrase } from "@/lib/crypto/clientVault";
 import { DalAuthorizationError } from "@/lib/dal/errors";
 import * as maps from "@/lib/dal/maps";
 import { encryptCanvasSnapshot, decryptMapMetadata, decryptCanvasNode, decryptCanvasEdge, decryptPartPayload } from "./payloads";
@@ -15,6 +21,7 @@ import {
   persistEncryptedCanvas,
 } from "./server";
 import type { CanvasSnapshot } from "./types";
+import { dbPartId } from "./ids";
 
 const db = new PrismaClient();
 
@@ -266,5 +273,204 @@ describe("Canvas Adapter encrypt/persist/decrypt", () => {
       where: { id: otherPart!.id, userId: otherId },
     });
     expect(stolen).toBeNull();
+  });
+});
+
+function legacySeedSnapshot(): CanvasSnapshot {
+  return {
+    title: "Sample IFS Map — Critic & Protector",
+    nodes: [
+      {
+        id: "part-inner-critic",
+        type: "part",
+        position: { x: 80, y: 80 },
+        data: {
+          type: "partData",
+          label: "Inner Critic",
+          name: "Inner Critic",
+          partType: "manager",
+          age: 32,
+          gender: "",
+          scratchpad: "Keeps standards high",
+          needs: ["competence"],
+          fears: ["looking foolish"],
+          insights: [],
+          Emotions: [
+            {
+              id: "imp-critic-anxious",
+              type: "emotion",
+              position: { x: 0, y: 0 },
+              data: { label: "anxious" },
+            },
+          ],
+          Thoughts: [],
+          Sensations: [],
+          Behaviors: [],
+          Others: [],
+          customImpressionBuckets: {},
+        },
+      },
+      {
+        id: "tension-critic-protector",
+        type: "tension",
+        position: { x: 360, y: 240 },
+        data: {
+          type: "tensionData",
+          label: "Push / Pull",
+          relationshipType: "tension",
+          connectedNodes: [],
+        },
+      },
+    ],
+    edges: [
+      {
+        source: "part-inner-critic",
+        target: "tension-critic-protector",
+        type: "default",
+      } as unknown as CanvasSnapshot["edges"][number],
+    ],
+    sidebarImpressions: {
+      emotion: {
+        "side-anxious": { id: "side-anxious", label: "anxious", type: "emotion" },
+      },
+      thought: {},
+      sensation: {},
+      behavior: {},
+      other: {},
+    },
+  };
+}
+
+describe("Legacy pre-PR-7 map migration", () => {
+  it("unlocks a Zero-Knowledge vault, migrates a legacy map, and loads it", async () => {
+    const passphrase = "vault-pass-99";
+    const masterKey = await generateMasterKey(true);
+    const wrappedMasterKey = serializeEnvelope(
+      createZeroKnowledgeEnvelope(
+        await wrapMasterKeyWithPassphrase(masterKey, passphrase, 1000),
+        await wrapMasterKeyWithPassphrase(masterKey, "recovery-unused", 1000)
+      )
+    );
+
+    const snapshot = legacySeedSnapshot();
+    const legacyMap = await db.map.create({
+      data: {
+        userId: ownerId,
+        title: snapshot.title,
+        nodes: snapshot.nodes as object[],
+        edges: snapshot.edges as object[],
+        sidebarImpressions: snapshot.sidebarImpressions as object,
+        wrappedMapKey: null,
+        ciphertext: null,
+        iv: null,
+        keyVersion: null,
+      },
+    });
+
+    const collidingPart = await db.part.findUnique({
+      where: { id: "part-inner-critic" },
+    });
+    if (!collidingPart) {
+      await db.part.create({
+        data: {
+          id: "part-inner-critic",
+          userId: otherId,
+          title: "Inner Critic",
+          name: "Inner Critic",
+          partType: "manager",
+          age: 32,
+          needs: [],
+          fears: [],
+        },
+      });
+    }
+
+    const loadedLegacy = await loadEncryptedCanvas(db, ownerId, legacyMap.id);
+    expect(loadedLegacy.ciphertext).toBeNull();
+    expect(loadedLegacy.wrappedMapKey).toBeNull();
+    expect(loadedLegacy.keyVersion).toBeNull();
+    expect(loadedLegacy.legacyPlaintext?.nodes).toHaveLength(2);
+    expect(loadedLegacy.legacyPlaintext?.nodes[0]?.data?.age).toBe("32");
+    expect(loadedLegacy.legacyPlaintext?.edges[0]?.id).toBeTruthy();
+
+    const unlocked = await unlockWithPassphrase(wrappedMasterKey, passphrase);
+    const dek = await generateMapDek(true);
+    const wrappedMapKeyForMap = await wrapMapDek(dek, unlocked);
+    const encrypted = await encryptCanvasSnapshot(
+      loadedLegacy.legacyPlaintext!,
+      dek,
+      wrappedMapKeyForMap
+    );
+
+    expect(encrypted.nodes.every((node) => node.canvasId && node.ciphertext)).toBe(
+      true
+    );
+    expect(
+      encrypted.edges.every(
+        (edge) => edge.canvasId && edge.sourceCanvasId && edge.targetCanvasId
+      )
+    ).toBe(true);
+
+    await persistEncryptedCanvas(db, ownerId, legacyMap.id, encrypted);
+
+    const migrated = await loadEncryptedCanvas(db, ownerId, legacyMap.id);
+    expect(migrated.legacyPlaintext).toBeUndefined();
+    expect(migrated.ciphertext).toBeTruthy();
+    expect(migrated.wrappedMapKey).toBeTruthy();
+    expect(migrated.nodes).toHaveLength(2);
+    expect(migrated.edges).toHaveLength(1);
+
+    const restoredDek = await unwrapMapDek(
+      migrated.wrappedMapKey!,
+      unlocked,
+      true
+    );
+    const metadata = await decryptMapMetadata(
+      {
+        ciphertext: migrated.ciphertext!,
+        iv: migrated.iv!,
+        keyVersion: migrated.keyVersion ?? 1,
+        schemaVersion: 1,
+      },
+      restoredDek
+    );
+    expect(metadata.title).toBe(snapshot.title);
+
+    const nodes = await Promise.all(
+      migrated.nodes.map((node) =>
+        decryptCanvasNode(
+          {
+            ciphertext: node.ciphertext,
+            iv: node.iv,
+            keyVersion: node.keyVersion,
+            schemaVersion: 1,
+          },
+          restoredDek
+        )
+      )
+    );
+    const critic = nodes.find((node) => node.id === "part-inner-critic");
+    expect(critic?.data?.name).toBe("Inner Critic");
+    expect(critic?.data?.age).toBe("32");
+    expect(JSON.stringify(critic?.data?.Emotions)).toContain("anxious");
+
+    const partRow = await db.part.findUnique({
+      where: { id: dbPartId(legacyMap.id, "part-inner-critic") },
+    });
+    expect(partRow?.userId).toBe(ownerId);
+    expect(partRow?.ciphertext).toBeTruthy();
+    expect(partRow?.name).toBe("");
+    expect(partRow?.age).toBeNull();
+
+    const dbDump = JSON.stringify({
+      map: await db.map.findUnique({ where: { id: legacyMap.id } }),
+      nodes: await db.node.findMany({ where: { mapId: legacyMap.id } }),
+      parts: await db.part.findMany({
+        where: { id: dbPartId(legacyMap.id, "part-inner-critic") },
+      }),
+    });
+    expect(dbDump).not.toContain("Inner Critic");
+    expect(dbDump).not.toContain("Keeps standards high");
+    expect(dbDump).not.toContain("looking foolish");
   });
 });

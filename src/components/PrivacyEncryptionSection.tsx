@@ -458,9 +458,13 @@ const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
       {!keysUnavailable && !isZk && step === "idle" && (
         <div className="mt-6 space-y-4">
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            Opt in to Zero-Knowledge Vault when you want encryption keys that
-            even Parts Studio cannot unwrap. You&apos;ll set a vault passphrase
-            and receive a one-time Recovery Key.
+            Your maps are already encrypted in Standard mode. Opt in to
+            Zero-Knowledge Vault when you want encryption keys that even Parts
+            Studio cannot unwrap. You&apos;ll set a vault passphrase and receive
+            a one-time Recovery Key. After that, you&apos;ll enter your vault
+            passphrase whenever you reload the page or open a new tab. If you
+            lose both your passphrase and Recovery Key, nobody can recover your
+            maps.
           </p>
           <button
             type="button"

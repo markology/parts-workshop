@@ -20,6 +20,7 @@ import {
   encryptCanvasSnapshot,
   snapshotFromDecrypted,
 } from "./payloads";
+import { normalizeCanvasSnapshot } from "./legacy";
 import type {
   CanvasSnapshot,
   EncryptedCanvasRead,
@@ -174,7 +175,7 @@ export async function loadCanvasMap(mapId: string): Promise<
   let snapshot = await decryptEncryptedCanvas(encrypted);
 
   if (encrypted.legacyPlaintext && !encrypted.ciphertext) {
-    snapshot = encrypted.legacyPlaintext;
+    snapshot = normalizeCanvasSnapshot(encrypted.legacyPlaintext);
     await saveCanvasMap(mapId, snapshot, null);
   }
 
@@ -286,7 +287,7 @@ export async function listCanvasMaps(): Promise<DecryptedMapListItem[]> {
   for (const record of records) {
     let snapshot: CanvasSnapshot;
     if (record.legacyPlaintext && !record.ciphertext) {
-      snapshot = record.legacyPlaintext;
+      snapshot = normalizeCanvasSnapshot(record.legacyPlaintext);
       await saveCanvasMap(record.id, snapshot, null);
     } else {
       snapshot = await decryptEncryptedCanvas(record);
