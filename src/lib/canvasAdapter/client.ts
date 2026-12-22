@@ -1,0 +1,337 @@
+/**
+ * Browser Canvas Adapter.
+ * Encrypts all user content with the per-map DEK before it leaves the device.
+ * Never writes maps/parts/nodes/edges/impressions to localStorage.
+ */
+
+import {
+  generateMapDek,
+  getMapDek,
+  getMasterKey,
+  setMapDek,
+  unwrapMapDek,
+  wrapMapDek,
+} from "@/lib/crypto";
+import { ensureVaultUnlocked } from "@/lib/crypto/unlockVault";
+import {
+  decryptCanvasEdge,
+  decryptCanvasNode,
+  decryptMapMetadata,
+  encryptCanvasSnapshot,
+  snapshotFromDecrypted,
+} from "./payloads";
+import type {
+  CanvasSnapshot,
+  EncryptedCanvasRead,
+  EncryptedCanvasWrite,
+} from "./types";
+
+export class VaultLockedError extends Error {
+  constructor() {
+    super("Vault is locked");
+    this.name = "VaultLockedError";
+  }
+}
+
+const titleByMapId = new Map<string, string>();
+
+export function rememberMapTitle(mapId: string, title: string): void {
+  if (title) titleByMapId.set(mapId, title);
+}
+
+export function recalledMapTitle(mapId: string): string {
+  return titleByMapId.get(mapId) ?? "";
+}
+
+async function requireMasterKey(): Promise<CryptoKey> {
+  const state = await ensureVaultUnlocked();
+  if (state.status !== "unlocked") {
+    throw new VaultLockedError();
+  }
+  const masterKey = getMasterKey();
+  if (!masterKey) {
+    throw new VaultLockedError();
+  }
+  return masterKey;
+}
+
+async function ensureMapDek(
+  mapId: string,
+  wrappedMapKey: string | null
+): Promise<{ dek: CryptoKey; wrappedMapKey: string }> {
+  const held = getMapDek(mapId);
+  const masterKey = await requireMasterKey();
+
+  if (held && wrappedMapKey) {
+    return { dek: held, wrappedMapKey };
+  }
+
+  if (wrappedMapKey) {
+    const dek = await unwrapMapDek(wrappedMapKey, masterKey, true);
+    setMapDek(mapId, dek);
+    return { dek, wrappedMapKey };
+  }
+
+  const dek = await generateMapDek(true);
+  const wrapped = await wrapMapDek(dek, masterKey);
+  setMapDek(mapId, dek);
+  return { dek, wrappedMapKey: wrapped };
+}
+
+export async function decryptEncryptedCanvas(
+  record: EncryptedCanvasRead
+): Promise<CanvasSnapshot> {
+  if (record.legacyPlaintext && !record.ciphertext) {
+    return record.legacyPlaintext;
+  }
+
+  if (!record.wrappedMapKey || !record.ciphertext || !record.iv) {
+    return {
+      title: "",
+      nodes: [],
+      edges: [],
+      sidebarImpressions: {},
+    };
+  }
+
+  const { dek } = await ensureMapDek(record.id, record.wrappedMapKey);
+  const metadata = await decryptMapMetadata(
+    {
+      ciphertext: record.ciphertext,
+      iv: record.iv,
+      keyVersion: record.keyVersion ?? 1,
+      schemaVersion: 1,
+    },
+    dek
+  );
+
+  const nodes = await Promise.all(
+    record.nodes.map((node) =>
+      decryptCanvasNode(
+        {
+          ciphertext: node.ciphertext,
+          iv: node.iv,
+          keyVersion: node.keyVersion,
+          schemaVersion: 1,
+        },
+        dek
+      )
+    )
+  );
+
+  const edges = await Promise.all(
+    record.edges
+      .filter((edge) => edge.ciphertext && edge.iv)
+      .map((edge) =>
+        decryptCanvasEdge(
+          {
+            ciphertext: edge.ciphertext as string,
+            iv: edge.iv as string,
+            keyVersion: edge.keyVersion ?? 1,
+            schemaVersion: 1,
+          },
+          dek
+        )
+      )
+  );
+
+  return snapshotFromDecrypted({ metadata, nodes, edges });
+}
+
+export async function encryptSnapshotForMap(
+  mapId: string,
+  snapshot: CanvasSnapshot,
+  existingWrappedMapKey: string | null
+): Promise<EncryptedCanvasWrite> {
+  const { dek, wrappedMapKey } = await ensureMapDek(
+    mapId,
+    existingWrappedMapKey
+  );
+  return encryptCanvasSnapshot(snapshot, dek, wrappedMapKey);
+}
+
+async function fetchEncryptedMap(mapId: string): Promise<EncryptedCanvasRead> {
+  const res = await fetch(`/api/maps/${mapId}`);
+  if (!res.ok) {
+    const errorText = await res.text();
+    throw new Error(
+      `Failed to load map: ${res.status} ${res.statusText} - ${errorText}`
+    );
+  }
+  return (await res.json()) as EncryptedCanvasRead;
+}
+
+export async function loadCanvasMap(mapId: string): Promise<
+  CanvasSnapshot & {
+    id: string;
+    journalEntries?: unknown[];
+    createdAt?: string;
+    updatedAt?: string;
+  }
+> {
+  await requireMasterKey();
+  const encrypted = await fetchEncryptedMap(mapId);
+  let snapshot = await decryptEncryptedCanvas(encrypted);
+
+  if (encrypted.legacyPlaintext && !encrypted.ciphertext) {
+    snapshot = encrypted.legacyPlaintext;
+    await saveCanvasMap(mapId, snapshot, null);
+  }
+
+  rememberMapTitle(encrypted.id, snapshot.title);
+
+  return {
+    id: encrypted.id,
+    ...snapshot,
+    journalEntries: (encrypted as EncryptedCanvasRead & { journalEntries?: unknown[] })
+      .journalEntries,
+    createdAt:
+      typeof encrypted.createdAt === "string"
+        ? encrypted.createdAt
+        : encrypted.createdAt?.toString(),
+    updatedAt:
+      typeof encrypted.updatedAt === "string"
+        ? encrypted.updatedAt
+        : encrypted.updatedAt?.toString(),
+  };
+}
+
+export async function saveCanvasMap(
+  mapId: string,
+  snapshot: CanvasSnapshot,
+  existingWrappedMapKey?: string | null
+): Promise<CanvasSnapshot & { id: string }> {
+  await requireMasterKey();
+
+  let wrapped = existingWrappedMapKey ?? null;
+  if (wrapped === undefined || wrapped === null) {
+    try {
+      const current = await fetchEncryptedMap(mapId);
+      wrapped = current.wrappedMapKey;
+    } catch {
+      wrapped = null;
+    }
+  }
+
+  const snapshotWithTitle: CanvasSnapshot = {
+    ...snapshot,
+    title: snapshot.title || recalledMapTitle(mapId),
+  };
+  rememberMapTitle(mapId, snapshotWithTitle.title);
+
+  const encrypted = await encryptSnapshotForMap(
+    mapId,
+    snapshotWithTitle,
+    wrapped
+  );
+  const res = await fetch(`/api/maps/${mapId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(encrypted),
+  });
+  if (!res.ok) {
+    throw new Error("Failed to save map");
+  }
+
+  return { id: mapId, ...snapshotWithTitle };
+}
+
+export async function createCanvasMap(
+  snapshot: CanvasSnapshot
+): Promise<{ id: string } & CanvasSnapshot> {
+  await requireMasterKey();
+  const masterKey = getMasterKey();
+  if (!masterKey) throw new VaultLockedError();
+
+  const dek = await generateMapDek(true);
+  const wrappedMapKey = await wrapMapDek(dek, masterKey);
+  const encrypted = await encryptCanvasSnapshot(snapshot, dek, wrappedMapKey);
+
+  const res = await fetch("/api/maps", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(encrypted),
+  });
+  if (!res.ok) {
+    throw new Error("Failed to create workspace");
+  }
+  const created = (await res.json()) as EncryptedCanvasRead;
+  setMapDek(created.id, dek);
+  rememberMapTitle(created.id, snapshot.title);
+  return { id: created.id, ...snapshot };
+}
+
+export type DecryptedMapListItem = {
+  id: string;
+  title: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+  partCount: number;
+  nodes: Array<{
+    id: string;
+    type: string;
+    data?: { label?: string; image?: string };
+  }>;
+};
+
+export async function listCanvasMaps(): Promise<DecryptedMapListItem[]> {
+  await requireMasterKey();
+  const res = await fetch("/api/maps");
+  if (!res.ok) {
+    throw new Error("Failed to fetch workspaces");
+  }
+  const records = (await res.json()) as EncryptedCanvasRead[];
+  const items: DecryptedMapListItem[] = [];
+
+  for (const record of records) {
+    let snapshot: CanvasSnapshot;
+    if (record.legacyPlaintext && !record.ciphertext) {
+      snapshot = record.legacyPlaintext;
+      await saveCanvasMap(record.id, snapshot, null);
+    } else {
+      snapshot = await decryptEncryptedCanvas(record);
+    }
+
+    const partNodes = snapshot.nodes.filter((node) => node.type === "part");
+    items.push({
+      id: record.id,
+      title: snapshot.title || "Untitled Map",
+      createdAt:
+        typeof record.createdAt === "string"
+          ? record.createdAt
+          : record.createdAt
+            ? String(record.createdAt)
+            : null,
+      updatedAt:
+        typeof record.updatedAt === "string"
+          ? record.updatedAt
+          : record.updatedAt
+            ? String(record.updatedAt)
+            : null,
+      partCount: partNodes.length,
+      nodes: partNodes.map((node) => ({
+        id: node.id,
+        type: String(node.type ?? "part"),
+        data: {
+          label:
+            typeof node.data?.label === "string"
+              ? node.data.label
+              : typeof node.data?.name === "string"
+                ? node.data.name
+                : undefined,
+          image:
+            typeof node.data?.image === "string" ? node.data.image : undefined,
+        },
+      })),
+    });
+  }
+
+  return items;
+}
+
+export async function deleteCanvasMap(mapId: string): Promise<void> {
+  const res = await fetch(`/api/maps/${mapId}`, { method: "DELETE" });
+  if (!res.ok) {
+    throw new Error("Failed to delete workspace");
+  }
+}

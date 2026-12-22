@@ -8,6 +8,7 @@ import { QueryClient, HydrationBoundary, dehydrate } from "@tanstack/react-query
 import { ReactFlowProvider } from "@xyflow/react";
 import JournalDrawer from "@/features/workspace/components/Journal/JournalDrawer";
 import ViewportSizeSwitch from "@/components/ViewportSizeSwitch";
+import VaultUnlockGate from "@/components/VaultUnlockGate";
 // Dynamic import of CanvasClient
 const CanvasClient = dynamic(() => import("@/features/workspace/components/CanvasClient"), {
   ssr: false,
@@ -34,6 +35,7 @@ export default function WorkspacePage() {
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
+      <VaultUnlockGate>
       <ReactFlowProvider>
         <div 
           className="PW flex flex-row flex-grow h-[100vh] w-[100vw] overflow-hidden"
@@ -58,6 +60,7 @@ export default function WorkspacePage() {
           />
         </div>
       </ReactFlowProvider>
+      </VaultUnlockGate>
     </HydrationBoundary>
   );
 }

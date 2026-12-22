@@ -2,6 +2,13 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/authOptions";
+import {
+  deleteEncryptedMap,
+  loadEncryptedCanvas,
+  persistEncryptedCanvas,
+} from "@/lib/canvasAdapter/server";
+import type { EncryptedCanvasWrite } from "@/lib/canvasAdapter/types";
+import { DalAuthorizationError, DalNotFoundError } from "@/lib/dal/errors";
 
 export const config = {
   api: {
@@ -25,6 +32,19 @@ const streamToString = async (stream: ReadableStream<Uint8Array>) => {
   return result;
 };
 
+function isEncryptedWrite(body: unknown): body is EncryptedCanvasWrite {
+  if (!body || typeof body !== "object") return false;
+  const value = body as EncryptedCanvasWrite;
+  return (
+    typeof value.wrappedMapKey === "string" &&
+    !!value.map &&
+    typeof value.map.ciphertext === "string" &&
+    typeof value.map.iv === "string" &&
+    Array.isArray(value.nodes) &&
+    Array.isArray(value.edges)
+  );
+}
+
 export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse
@@ -43,32 +63,26 @@ export default async function handler(
 
   if (req.method === "GET") {
     try {
-      const map = await prisma.map.findFirst({
-        where: { 
-          id,
-          userId: session.user.id 
-        }
-      });
+      const encrypted = await loadEncryptedCanvas(prisma, userId, id);
 
-      if (!map) {
-        return res.status(404).json({ error: "Map not found" });
-      }
-
-      // Fetch journal entries separately since there's no direct relation
       const journalEntries = await prisma.journalEntry.findMany({
-        where: { 
-          userId: session.user.id,
-          nodeId: null // Global journal entries, not linked to specific nodes
-        }
+        where: {
+          userId,
+          nodeId: null,
+        },
       });
-
-      // Map data fetched successfully
 
       return res.status(200).json({
-        ...map,
+        ...encrypted,
         journalEntries,
       });
-    } catch (error: any) {
+    } catch (error) {
+      if (error instanceof DalAuthorizationError) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+      if (error instanceof DalNotFoundError) {
+        return res.status(404).json({ error: "Map not found" });
+      }
       return res.status(500).json({ error: "Failed to fetch map" });
     }
   }
@@ -76,24 +90,21 @@ export default async function handler(
   if (req.method === "POST" || req.method === "PUT") {
     try {
       let body = req.body;
-      
-      // Saving map data to database
-      
-      if (!Array.isArray(body.nodes) || !Array.isArray(body.edges)) {
-        return res
-          .status(400)
-          .json({ error: "Invalid payload: nodes or edges missing" });
-      }
 
-      // Handle raw stream from sendBeacon
       if (body instanceof ReadableStream) {
         const raw = await streamToString(body);
         body = JSON.parse(raw);
       }
 
-      const validNodeIds = body.nodes.map((n: { id: string }) => n.id);
+      if (!isEncryptedWrite(body)) {
+        return res.status(400).json({
+          error: "Encrypted canvas payload required",
+        });
+      }
 
-      // 🧹 Purge orphaned journal entries (excluding global)
+      const saved = await persistEncryptedCanvas(prisma, userId, id, body);
+
+      const validNodeIds = body.nodes.map((node) => node.canvasId);
       await prisma.journalEntry.deleteMany({
         where: {
           userId,
@@ -104,45 +115,34 @@ export default async function handler(
         },
       });
 
-      // Store workspaceBgColor and activeTheme in sidebarImpressions as metadata for now
-      // TODO: Add dedicated workspaceBgColor field to schema
-      const sidebarImpressionsWithBg = body.sidebarImpressions || {};
-      const sidebarImpressionsData = {
-        ...sidebarImpressionsWithBg,
-        _metadata: {
-          ...(typeof sidebarImpressionsWithBg === "object" &&
-          "_metadata" in sidebarImpressionsWithBg
-            ? (sidebarImpressionsWithBg as any)._metadata
-            : {}),
-          workspaceBgColor: body.workspaceBgColor,
-          activeTheme: body.activeTheme || "light",
-        },
-      };
-
-      await prisma.map.update({
-        where: { id },
-        data: {
-          nodes: body.nodes,
-          edges: body.edges,
-          sidebarImpressions: sidebarImpressionsData,
-        },
-      });
-
-      return res.status(200).json({ success: true });
+      return res.status(200).json({ success: true, id: saved.id });
     } catch (error) {
+      if (error instanceof DalAuthorizationError) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+      if (error instanceof DalNotFoundError) {
+        return res.status(404).json({ error: "Map not found" });
+      }
+      const message =
+        error instanceof Error ? error.message : "Update failed";
+      if (message.includes("Encrypted") || message.includes("ciphertext")) {
+        return res.status(400).json({ error: message });
+      }
       return res.status(500).json({ error: "Update failed" });
     }
   }
 
   if (req.method === "DELETE") {
     try {
-      // Delete the map
-      await prisma.map.delete({
-        where: { id },
-      });
-
+      await deleteEncryptedMap(prisma, userId, id);
       return res.status(200).json({ success: true });
     } catch (error) {
+      if (error instanceof DalAuthorizationError) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+      if (error instanceof DalNotFoundError) {
+        return res.status(404).json({ error: "Map not found" });
+      }
       return res.status(500).json({ error: "Delete failed" });
     }
   }

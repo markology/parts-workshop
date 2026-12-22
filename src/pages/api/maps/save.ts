@@ -1,14 +1,34 @@
 // pages/api/maps/save.ts
+// Beacon/keepalive saves must already be encrypted by the Canvas Adapter.
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/authOptions";
 import { NextApiRequest, NextApiResponse } from "next";
+import { persistEncryptedCanvas } from "@/lib/canvasAdapter/server";
+import type { EncryptedCanvasWrite } from "@/lib/canvasAdapter/types";
+import { DalAuthorizationError, DalNotFoundError } from "@/lib/dal/errors";
 
 export const config = {
   api: {
     bodyParser: false,
   },
 };
+
+function isEncryptedWrite(body: unknown): body is EncryptedCanvasWrite & {
+  mapId: string;
+} {
+  if (!body || typeof body !== "object") return false;
+  const value = body as EncryptedCanvasWrite & { mapId?: string };
+  return (
+    typeof value.mapId === "string" &&
+    typeof value.wrappedMapKey === "string" &&
+    !!value.map &&
+    typeof value.map.ciphertext === "string" &&
+    typeof value.map.iv === "string" &&
+    Array.isArray(value.nodes) &&
+    Array.isArray(value.edges)
+  );
+}
 
 export default async function handler(
   req: NextApiRequest,
@@ -28,114 +48,24 @@ export default async function handler(
 
   req.on("end", async () => {
     try {
-      const body = Buffer.concat(chunks).toString("utf8");
-      const { mapId, nodes, edges, sidebarImpressions, journalEntries } =
-        JSON.parse(body);
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
 
-      if (!Array.isArray(nodes) || !Array.isArray(edges)) {
-        return res
-          .status(400)
-          .json({ error: "Invalid payload: nodes or edges missing" });
+      if (!isEncryptedWrite(body)) {
+        return res.status(400).json({
+          error: "Encrypted canvas payload required",
+        });
       }
 
-      // ✅ Save Map visual state
-      await prisma.map.update({
-        where: { id: mapId },
-        data: {
-          nodes,
-          edges,
-          sidebarImpressions,
-        },
-      });
-
-      // ✅ Save Journal Entries if provided
-      if (Array.isArray(journalEntries)) {
-        for (const entry of journalEntries) {
-          // Accept either contentJson (preferred) or content (legacy)
-          const contentJson = entry.contentJson || entry.content;
-          if (!contentJson || (typeof contentJson === "string" && contentJson.trim() === "")) {
-            continue;
-          }
-
-          // Parse JSON if it's a string, otherwise use as-is
-          let parsedJson: any;
-          let contentText: string = "";
-
-          if (typeof contentJson === "string") {
-            try {
-              parsedJson = JSON.parse(contentJson);
-            } catch (error) {
-              // If parsing fails, might be legacy HTML - skip for now or handle migration
-              console.warn("Maps save: Invalid JSON in journal entry, skipping", error);
-              continue;
-            }
-          } else {
-            parsedJson = contentJson;
-          }
-
-          // Extract text if available
-          if (entry.contentText) {
-            contentText = entry.contentText;
-          } else if (parsedJson?.root?.children) {
-            const extractTextFromNodes = (nodes: any[]): string => {
-              let text = "";
-              for (const node of nodes) {
-                if (node.type === "text") {
-                  text += node.text || "";
-                } else if (node.children) {
-                  text += extractTextFromNodes(node.children);
-                }
-              }
-              return text;
-            };
-            contentText = extractTextFromNodes(parsedJson.root.children);
-          }
-
-          // First try to find an existing entry
-          const existingEntry = await prisma.journalEntry.findFirst({
-            where: {
-              userId,
-              nodeId: entry.nodeId ?? null, // null = global
-            },
-          });
-
-          // Detect journalType from content (for maps save, we need to infer it)
-          let detectedJournalType: "normal" | "textThread" | null = null;
-          if (Array.isArray(parsedJson)) {
-            detectedJournalType = "textThread";
-          } else if (parsedJson?.root) {
-            detectedJournalType = "normal";
-          }
-
-          if (existingEntry) {
-            // Update if found
-            await prisma.journalEntry.update({
-              where: { id: existingEntry.id },
-              data: {
-                contentJson: parsedJson,
-                contentText: contentText,
-                journalType: detectedJournalType,
-                updatedAt: new Date(),
-              },
-            });
-          } else {
-            // Create if not found
-            await prisma.journalEntry.create({
-              data: {
-                userId,
-                nodeId: entry.nodeId ?? null,
-                contentJson: parsedJson,
-                contentText: contentText,
-                journalType: detectedJournalType,
-              },
-            });
-          }
-        }
-      }
-
+      await persistEncryptedCanvas(prisma, userId, body.mapId, body);
       res.status(200).json({ ok: true });
     } catch (err) {
-      console.error("❌ Save error:", err);
+      if (err instanceof DalAuthorizationError) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+      if (err instanceof DalNotFoundError) {
+        return res.status(404).json({ error: "Map not found" });
+      }
+      console.error("Encrypted save error");
       res.status(500).json({ error: "Save failed" });
     }
   });

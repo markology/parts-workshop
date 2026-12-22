@@ -27,6 +27,7 @@ import { useFlowNodesContext } from "../state/FlowNodesContext";
 import { useThemeContext } from "@/state/context/ThemeContext";
 import { useTheme } from "@/features/workspace/hooks/useTheme";
 import type { ActiveTheme } from "@/features/workspace/constants/theme";
+import { saveCanvasMap } from "@/lib/canvasAdapter/client";
 import { usePathname } from "next/navigation";
 // import TourOverlay from "./TourOverlay";
 
@@ -490,6 +491,7 @@ export default function CanvasClient({
           setTimeout(async () => {
             try {
               const savePayload = {
+                title: typeof data.title === "string" ? data.title : "",
                 nodes: data.nodes || [],
                 edges: data.edges || [],
                 sidebarImpressions: sidebarImpressionsData,
@@ -500,12 +502,7 @@ export default function CanvasClient({
                 `[CanvasClient] Saving default workspace theme:`,
                 savePayload
               );
-              const response = await fetch(`/api/maps/${data.id}`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(savePayload),
-              });
-              const result = await response.json();
+              const result = await saveCanvasMap(data.id, savePayload);
               console.log(`[CanvasClient] Default workspace theme saved:`, {
                 workspaceThemeToUse,
                 result,

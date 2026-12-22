@@ -20,6 +20,7 @@ import { useTheme } from "@/features/workspace/hooks/useTheme";
 import { useThemeContext } from "@/state/context/ThemeContext";
 import { ActiveTheme, getTheme } from "@/features/workspace/constants/theme";
 import { useSaveMap } from "../state/hooks/useSaveMap";
+import { saveCanvasMap } from "@/lib/canvasAdapter/client";
 import { useUIStore } from "../state/stores/UI";
 
 const Workspace = () => {
@@ -375,6 +376,7 @@ const Workspace = () => {
                           };
 
                           const savePayload = {
+                            title: "",
                             nodes,
                             edges,
                             sidebarImpressions: sidebarImpressionsData,
@@ -392,12 +394,7 @@ const Workspace = () => {
                           );
 
                           try {
-                            const response = await fetch(`/api/maps/${mapId}`, {
-                              method: "PUT",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify(savePayload),
-                            });
-                            const result = await response.json();
+                            const result = await saveCanvasMap(mapId, savePayload);
                             console.log(
                               `[Canvas] Workspace theme saved successfully:`,
                               {

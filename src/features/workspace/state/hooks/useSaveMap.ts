@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useWorkingStore } from "../stores/useWorkingStore";
 import { useThemeContext } from "@/state/context/ThemeContext";
+import { saveCanvasMap } from "@/lib/canvasAdapter/client";
 
 export const useSaveMap = () => {
   const queryClient = useQueryClient();
@@ -9,27 +10,26 @@ export const useSaveMap = () => {
   return useMutation({
     mutationFn: async () => {
       const { mapId, nodes, edges, sidebarImpressions, workspaceBgColor } =
-        useWorkingStore.getState(); // ✅ pull latest state snapshot
-      
-      const res = await fetch(`/api/maps/${mapId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          nodes,
-          edges,
-          sidebarImpressions,
-          workspaceBgColor,
-          activeTheme, // Save active theme (light/dark/cherry)
-        }),
+        useWorkingStore.getState();
+
+      return saveCanvasMap(mapId, {
+        title: "",
+        nodes: nodes as never,
+        edges: edges as never,
+        sidebarImpressions,
+        workspaceBgColor,
+        activeTheme,
       });
-
-      if (!res.ok) throw new Error("Failed to save map");
-
-      return res.json();
     },
 
     onSuccess: (data) => {
-      queryClient.setQueryData(["map", data.id], data);
+      const previous = queryClient.getQueryData(["map", data.id]) as
+        | Record<string, unknown>
+        | undefined;
+      queryClient.setQueryData(["map", data.id], {
+        ...previous,
+        ...data,
+      });
     },
   });
 };

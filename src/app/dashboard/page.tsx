@@ -26,6 +26,12 @@ import FeedbackForm from "@/components/FeedbackForm";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import PageLoader from "@/components/PageLoader";
 import PageHeader from "@/components/PageHeader";
+import VaultUnlockGate from "@/components/VaultUnlockGate";
+import {
+  createCanvasMap,
+  deleteCanvasMap,
+  listCanvasMaps,
+} from "@/lib/canvasAdapter/client";
 
 interface WorkspaceData {
   id: string;
@@ -48,6 +54,14 @@ interface WorkspaceData {
 type SortOption = "edited" | "created" | "name";
 
 export default function WorkspacesPage() {
+  return (
+    <VaultUnlockGate>
+      <WorkspacesPageInner />
+    </VaultUnlockGate>
+  );
+}
+
+function WorkspacesPageInner() {
   const router = useRouter();
   const { data: session } = useSession();
   const { isDark, themePref, setThemePref } = useThemeContext();
@@ -71,37 +85,19 @@ export default function WorkspacesPage() {
   useEffect(() => {
     const loadWorkspaces = async () => {
       try {
-        const response = await fetch("/api/maps");
-        if (!response.ok) {
-          throw new Error("Failed to fetch workspaces");
-        }
-        const apiWorkspaces = await response.json();
+        const apiWorkspaces = await listCanvasMaps();
 
         // Convert API workspaces to WorkspaceData format
         const formattedWorkspaces: WorkspaceData[] = apiWorkspaces.map(
-          (workspace: {
-            id: string;
-            title: string;
-            description?: string;
-            createdAt: string;
-            lastModified: string;
-            nodes?: Array<{
-              type: string;
-              id: string;
-              data?: { label?: string; image?: string };
-            }>;
-          }) => {
-            // Filter to get only part nodes
-            const partNodes = (workspace.nodes || []).filter(
-              (node) => node.type === "part"
-            );
+          (workspace) => {
+            const partNodes = workspace.nodes || [];
 
             // Parse dates from API - only create Date objects if values exist
             const createdAt = workspace.createdAt
               ? new Date(workspace.createdAt)
               : null;
-            const lastModified = workspace.lastModified
-              ? new Date(workspace.lastModified)
+            const lastModified = workspace.updatedAt
+              ? new Date(workspace.updatedAt)
               : null;
 
             // Use dates as-is if valid, otherwise use null (will be handled in display)
@@ -115,7 +111,7 @@ export default function WorkspacesPage() {
             return {
               id: workspace.id,
               name: workspace.title,
-              description: workspace.description || undefined,
+              description: undefined,
               createdAt: validCreatedAt,
               lastModified: validLastModified,
               partCount: partNodes.length,
@@ -143,24 +139,12 @@ export default function WorkspacesPage() {
     try {
       const title = `Session ${new Date().toLocaleDateString()}`;
 
-      const response = await fetch("/api/maps", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          title: title,
-          nodes: [],
-          edges: [],
-          sidebarImpressions: createEmptyImpressionGroups(),
-        }),
+      const newWorkspace = await createCanvasMap({
+        title,
+        nodes: [],
+        edges: [],
+        sidebarImpressions: createEmptyImpressionGroups(),
       });
-
-      if (!response.ok) {
-        throw new Error("Failed to create workspace");
-      }
-
-      const newWorkspace = await response.json();
 
       // Navigate directly to the newly created workspace
       router.push(`/workspace/${newWorkspace.id}`);
@@ -182,13 +166,7 @@ export default function WorkspacesPage() {
       )
     ) {
       try {
-        const response = await fetch(`/api/maps/${workspaceId}`, {
-          method: "DELETE",
-        });
-
-        if (!response.ok) {
-          throw new Error("Failed to delete workspace");
-        }
+        await deleteCanvasMap(workspaceId);
 
         // Remove from local state
         setWorkspaces((prev) =>
