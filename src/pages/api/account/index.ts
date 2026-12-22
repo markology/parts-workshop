@@ -26,6 +26,7 @@ export default async function handler(
           image: true,
           passwordHash: true,
           createdAt: true,
+          vaultTier: true,
         },
       });
 
@@ -41,6 +42,7 @@ export default async function handler(
           image: user.image,
           createdAt: user.createdAt,
           hasPassword: Boolean(user.passwordHash),
+          vaultTier: user.vaultTier,
         },
       });
     } catch (error) {

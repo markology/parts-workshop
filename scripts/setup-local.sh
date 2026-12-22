@@ -28,6 +28,28 @@ else
   echo "==> .env already exists (leaving it alone)"
 fi
 
+# Ensure a local VAULT_KMS_KEY exists so Standard encryption works offline (no AWS).
+if ! grep -q '^VAULT_KMS_KEY=' .env 2>/dev/null; then
+  echo "==> Generating local VAULT_KMS_KEY"
+  KMS_KEY="$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")"
+  {
+    echo ""
+    echo "# Local-dev KMS key (AES-256). Production can swap to AWS KMS."
+    echo "VAULT_KMS_KEY=\"${KMS_KEY}\""
+  } >> .env
+elif grep -q 'local-dev-only-change-me-not-for-production' .env 2>/dev/null; then
+  echo "==> Replacing placeholder VAULT_KMS_KEY with a random local key"
+  KMS_KEY="$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")"
+  # portable in-place replace without requiring GNU sed
+  node -e "
+    const fs = require('fs');
+    const p = '.env';
+    let t = fs.readFileSync(p, 'utf8');
+    t = t.replace(/^VAULT_KMS_KEY=.*/m, 'VAULT_KMS_KEY=\"' + process.argv[1] + '\"');
+    fs.writeFileSync(p, t);
+  " "$KMS_KEY"
+fi
+
 echo "==> Starting local Postgres (docker compose)"
 docker compose up -d
 
