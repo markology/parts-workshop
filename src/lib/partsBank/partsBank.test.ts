@@ -20,7 +20,11 @@ import {
   listEncryptedBank,
   updateEncryptedBankPart,
 } from "./server";
-import { extractPartsBankPayload } from "./payload";
+import {
+  extractPartsBankPayload,
+  livingProfileIsEmpty,
+  mergeBankPayload,
+} from "./payload";
 import { fullImportPart, lightImportPart } from "./import";
 import type { PartsBankPayload } from "./types";
 import type { CanvasSnapshot } from "@/lib/canvasAdapter/types";
@@ -188,6 +192,35 @@ describe("Light vs Full import", () => {
     expect(imported.customImpressionBuckets).toEqual({});
     expect(JSON.stringify(imported)).not.toContain(SENTINEL_IMPRESSION);
     expect(JSON.stringify(imported)).not.toContain(SENTINEL_SCRATCHPAD);
+  });
+
+  it("does not let a Light-imported empty profile wipe the bank copy", () => {
+    const existing = samplePayload();
+    const light = lightImportPart(existing, "bank-part-1");
+    const merged = mergeBankPayload(
+      {
+        v: 1,
+        name: light.name,
+        label: light.label,
+        image: light.image,
+        partType: light.partType,
+        scratchpad: light.scratchpad,
+        needs: light.needs,
+        fears: light.fears,
+        insights: light.insights,
+        Emotions: light.Emotions,
+        Thoughts: light.Thoughts,
+        Sensations: light.Sensations,
+        Behaviors: light.Behaviors,
+        Others: light.Others,
+        customImpressionBuckets: light.customImpressionBuckets,
+      },
+      existing
+    );
+    expect(livingProfileIsEmpty(merged)).toBe(false);
+    expect(merged.scratchpad).toBe(SENTINEL_SCRATCHPAD);
+    expect(merged.needs).toEqual([SENTINEL_NEED]);
+    expect(JSON.stringify(merged.Emotions)).toContain(SENTINEL_IMPRESSION);
   });
 
   it("full import carries identity plus living profile", () => {

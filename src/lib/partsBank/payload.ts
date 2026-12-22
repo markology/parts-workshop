@@ -74,6 +74,74 @@ export function extractPartsBankPayload(node: CanvasNodeLike): PartsBankPayload 
   };
 }
 
+function bucketCount(value: unknown): number {
+  return Array.isArray(value) ? value.length : 0;
+}
+
+export function livingProfileIsEmpty(payload: PartsBankPayload): boolean {
+  const custom = payload.customImpressionBuckets;
+  const customCount =
+    custom && typeof custom === "object" && !Array.isArray(custom)
+      ? Object.values(custom as Record<string, unknown>).reduce<number>(
+          (sum, bucket) => sum + bucketCount(bucket),
+          0
+        )
+      : 0;
+
+  return (
+    !(payload.scratchpad && payload.scratchpad.trim()) &&
+    (payload.needs?.length ?? 0) === 0 &&
+    (payload.fears?.length ?? 0) === 0 &&
+    (payload.insights?.length ?? 0) === 0 &&
+    bucketCount(payload.Emotions) === 0 &&
+    bucketCount(payload.Thoughts) === 0 &&
+    bucketCount(payload.Sensations) === 0 &&
+    bucketCount(payload.Behaviors) === 0 &&
+    bucketCount(payload.Others) === 0 &&
+    customCount === 0
+  );
+}
+
+/**
+ * Light import leaves a map-local copy with an empty living profile.
+ * Saving that copy must not wipe the richer Parts Bank profile.
+ */
+export function mergeBankPayload(
+  incoming: PartsBankPayload,
+  existing: PartsBankPayload | null | undefined
+): PartsBankPayload {
+  if (!existing) return incoming;
+  if (!livingProfileIsEmpty(incoming) || livingProfileIsEmpty(existing)) {
+    return incoming;
+  }
+  return {
+    ...incoming,
+    scratchpad: existing.scratchpad,
+    needs: existing.needs,
+    fears: existing.fears,
+    insights: existing.insights,
+    Emotions: existing.Emotions,
+    Thoughts: existing.Thoughts,
+    Sensations: existing.Sensations,
+    Behaviors: existing.Behaviors,
+    Others: existing.Others,
+    customImpressionBuckets: existing.customImpressionBuckets,
+  };
+}
+
+export function bankIdentityKey(payload: {
+  name?: string;
+  label?: string;
+  partType?: string;
+  customPartType?: string;
+}): string {
+  const name = (payload.name || payload.label || "").trim().toLowerCase();
+  const type = (payload.customPartType || payload.partType || "custom")
+    .trim()
+    .toLowerCase();
+  return `${name}::${type}`;
+}
+
 export function emptyLivingProfile(): Pick<
   PartsBankPayload,
   | "scratchpad"

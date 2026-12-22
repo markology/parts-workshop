@@ -20,9 +20,11 @@ import { ensureVaultUnlocked } from "@/lib/crypto/unlockVault";
 import type { CanvasNodeLike, CanvasSnapshot } from "@/lib/canvasAdapter/types";
 import { isPartNode } from "@/lib/canvasAdapter/nodeKind";
 import {
+  bankIdentityKey,
   bankPartIdFromNode,
   extractPartsBankPayload,
   isSavableBankPart,
+  mergeBankPayload,
 } from "./payload";
 import type {
   DecryptedPartsBankEntry,
@@ -148,11 +150,42 @@ export async function listPartsBank(): Promise<DecryptedPartsBankEntry[]> {
   return entries;
 }
 
+async function readExistingBankPayload(
+  partId: string
+): Promise<PartsBankPayload | null> {
+  const res = await fetch(`/api/parts/${partId}`);
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error("Failed to read Parts Bank entry");
+  }
+  const record = (await res.json()) as {
+    ciphertext?: string | null;
+    iv?: string | null;
+    keyVersion?: number | null;
+  };
+  if (!record.ciphertext || !record.iv) return null;
+  const dek = await ensurePartsBankDek();
+  return decryptPayload<PartsBankPayload>(
+    {
+      ciphertext: record.ciphertext,
+      iv: record.iv,
+      keyVersion: record.keyVersion ?? 1,
+      schemaVersion: 1,
+    },
+    dek
+  );
+}
+
 export async function savePartsBankEntry(
   payload: PartsBankPayload,
   existingPartId?: string | null
 ): Promise<string> {
-  const encrypted = await encryptBankPayload(payload);
+  let toSave = payload;
+  if (existingPartId) {
+    const existing = await readExistingBankPayload(existingPartId);
+    toSave = mergeBankPayload(payload, existing);
+  }
+  const encrypted = await encryptBankPayload(toSave);
 
   if (existingPartId) {
     const res = await fetch(`/api/parts/${existingPartId}`, {
@@ -189,22 +222,52 @@ export async function deletePartsBankEntry(partId: string): Promise<void> {
   }
 }
 
+function matchExistingBankId(
+  payload: PartsBankPayload,
+  existing: DecryptedPartsBankEntry[]
+): string | null {
+  const key = bankIdentityKey(payload);
+  const matches = existing.filter((entry) => bankIdentityKey(entry) === key);
+  if (matches.length === 0) return null;
+  matches.sort((a, b) => {
+    const aEmpty = livingProfileRank(a);
+    const bEmpty = livingProfileRank(b);
+    if (aEmpty !== bEmpty) return aEmpty - bEmpty;
+    return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+  });
+  return matches[0]?.partId ?? null;
+}
+
+function livingProfileRank(payload: PartsBankPayload): number {
+  return payload.scratchpad ||
+    (payload.needs?.length ?? 0) > 0 ||
+    (payload.fears?.length ?? 0) > 0 ||
+    (Array.isArray(payload.Emotions) && payload.Emotions.length > 0)
+    ? 0
+    : 1;
+}
+
 export async function saveCanvasNodeToBank(
-  node: CanvasNodeLike
+  node: CanvasNodeLike,
+  existingEntries?: DecryptedPartsBankEntry[]
 ): Promise<string | null> {
   if (!isSavableBankPart(node)) return null;
   const payload = extractPartsBankPayload(node);
-  const existingId = bankPartIdFromNode(node);
+  const existingId =
+    bankPartIdFromNode(node) ??
+    matchExistingBankId(payload, existingEntries ?? (await listPartsBank()));
   return savePartsBankEntry(payload, existingId);
 }
 
 /**
- * Upsert named map parts into the user-level bank, deduped by partId.
+ * Upsert named map parts into the user-level bank, deduped by partId
+ * and then by name+type so seed parts do not create clutter.
  * Returns a snapshot whose part nodes carry the bank partId.
  */
 export async function syncSnapshotPartsToBank(
   snapshot: CanvasSnapshot
 ): Promise<CanvasSnapshot> {
+  const existing = await listPartsBank();
   const nodes: CanvasNodeLike[] = [];
   for (const node of snapshot.nodes) {
     if (!isPartNode(node) || !isSavableBankPart(node)) {
@@ -212,7 +275,7 @@ export async function syncSnapshotPartsToBank(
       continue;
     }
     try {
-      const partId = await saveCanvasNodeToBank(node);
+      const partId = await saveCanvasNodeToBank(node, existing);
       if (!partId) {
         nodes.push(node);
         continue;
