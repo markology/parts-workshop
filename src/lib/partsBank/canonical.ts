@@ -71,6 +71,37 @@ export function snapshotHasUnlinkedNamedParts(
   );
 }
 
+export function zeroMapDuplicateBankIds(
+  entries: DecryptedPartsBankEntry[]
+): string[] {
+  const groups = new Map<string, DecryptedPartsBankEntry[]>();
+  for (const entry of entries) {
+    const key = bankIdentityKey(entry);
+    const group = groups.get(key) ?? [];
+    group.push(entry);
+    groups.set(key, group);
+  }
+
+  const drop: string[] = [];
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => {
+      const byUsage = (b.appearanceCount ?? 0) - (a.appearanceCount ?? 0);
+      if (byUsage !== 0) return byUsage;
+      const aRich = livingProfileRank(a);
+      const bRich = livingProfileRank(b);
+      if (aRich !== bRich) return aRich - bRich;
+      return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+    });
+    for (const extra of group.slice(1)) {
+      if ((extra.appearanceCount ?? 0) === 0) {
+        drop.push(extra.partId);
+      }
+    }
+  }
+  return drop;
+}
+
 export function snapshotBankLinksChanged(
   before: CanvasSnapshot,
   after: CanvasSnapshot

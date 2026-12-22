@@ -29,6 +29,7 @@ import {
   resolveCanonicalBankId,
   snapshotHasUnlinkedNamedParts,
   stampBankPartIdOnNode,
+  zeroMapDuplicateBankIds,
 } from "./canonical";
 import { filterAndSortPartsBank } from "./sort";
 import { fullImportPart, lightImportPart } from "./import";
@@ -598,6 +599,24 @@ describe("Parts Bank usage count and sorting", () => {
       "b",
       "z",
     ]);
+  });
+
+  it("drops zero-map duplicates that share a canonical name and type", () => {
+    const richer: DecryptedPartsBankEntry = {
+      ...samplePayload(),
+      partId: "keep-me",
+      appearanceCount: 1,
+      mapIds: ["map-1"],
+      updatedAt: "2026-12-22T00:00:00.000Z",
+    };
+    const orphan: DecryptedPartsBankEntry = {
+      ...samplePayload(),
+      partId: "drop-me",
+      appearanceCount: 0,
+      mapIds: [],
+      updatedAt: "2026-12-21T00:00:00.000Z",
+    };
+    expect(zeroMapDuplicateBankIds([richer, orphan])).toEqual(["drop-me"]);
   });
 
   it("composes search with sort", () => {

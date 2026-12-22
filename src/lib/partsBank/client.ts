@@ -27,6 +27,7 @@ import {
 import {
   resolveCanonicalBankId,
   stampBankPartIdOnNode,
+  zeroMapDuplicateBankIds,
 } from "./canonical";
 import type {
   DecryptedPartsBankEntry,
@@ -150,7 +151,19 @@ export async function listPartsBank(): Promise<DecryptedPartsBankEntry[]> {
     if (!record.ciphertext || !record.iv) continue;
     entries.push(await decryptBankRecord(record, dek));
   }
-  return entries;
+
+  const duplicateIds = zeroMapDuplicateBankIds(entries);
+  if (duplicateIds.length === 0) return entries;
+
+  for (const partId of duplicateIds) {
+    try {
+      await deletePartsBankEntry(partId);
+    } catch {
+      // Keep the remaining canonical entries even if cleanup fails.
+    }
+  }
+  const dropped = new Set(duplicateIds);
+  return entries.filter((entry) => !dropped.has(entry.partId));
 }
 
 async function readExistingBankPayload(

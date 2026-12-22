@@ -701,7 +701,7 @@ const FloatingActionButtons = () => {
         </div>
 
         <div
-          className="relative"
+          className="relative hidden md:block"
           style={{
             transform: selectedPartId
               ? "translateX(0)"
@@ -816,6 +816,19 @@ const FloatingActionButtons = () => {
           </div>
         </div>
       )}
+
+      {/* Phone: dedicated bottom-right slot so the trigger stays on-screen
+          when the Add menu slides the left cluster and the top-right actions overflow. */}
+      <button
+        type="button"
+        onClick={() => setShowPartsBankDrawer(true)}
+        className="md:hidden fixed bottom-4 right-4 z-[52] w-12 h-12 rounded-full shadow-sm flex items-center justify-center bg-[var(--theme-component)] hover:bg-[var(--theme-component-hover)] text-[var(--theme-button-text)]"
+        title="Parts Bank"
+        aria-label="Open Parts Bank"
+        data-parts-bank-trigger
+      >
+        <Archive className="w-5 h-5" />
+      </button>
 
       {/* Right side: Assistant input and action buttons */}
       <div className="absolute top-4 right-4 flex flex-row gap-3 items-start z-50">
