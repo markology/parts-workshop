@@ -5,14 +5,12 @@ import type {
 } from "./types";
 import type { CanvasSnapshot } from "@/lib/canvasAdapter/types";
 
-const PART_CARD_WIDTH = 420;
-const PART_CARD_GAP = 48;
 const PART_CARD_ROW = 560;
 
 export function partNodePosition(index: number): { x: number; y: number } {
   return {
-    x: 80 + (index % 3) * (PART_CARD_WIDTH + PART_CARD_GAP),
-    y: 80 + Math.floor(index / 3) * PART_CARD_ROW,
+    x: 80,
+    y: 80 + index * PART_CARD_ROW,
   };
 }
 

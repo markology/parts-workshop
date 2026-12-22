@@ -712,7 +712,7 @@ describe("Start a workspace from Parts Bank", () => {
     expect(lightSnapshot.nodes[1]?.partId).toBe(second.id);
     const firstPos = lightSnapshot.nodes[0]?.position as { x: number; y: number };
     const secondPos = lightSnapshot.nodes[1]?.position as { x: number; y: number };
-    expect(secondPos.x - firstPos.x).toBeGreaterThanOrEqual(420);
+    expect(secondPos.y - firstPos.y).toBeGreaterThanOrEqual(480);
     expect(lightSnapshot.nodes[0]?.data?.scratchpad).toBe("");
     expect(fullSnapshot.nodes[0]?.data?.scratchpad).toBe(SENTINEL_SCRATCHPAD);
 
