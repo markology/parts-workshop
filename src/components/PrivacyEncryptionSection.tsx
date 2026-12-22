@@ -18,8 +18,10 @@ import {
   downloadRecoveryKeyFile,
   prepareRecoveryKeyRegeneration,
   prepareZeroKnowledgeUpgrade,
+  rewrapAfterRecovery,
   setMasterKey,
   unlockWithPassphrase,
+  unlockWithRecoveryKey,
 } from "@/lib/crypto/clientVault";
 import { importMasterKeyFromBase64 } from "@/lib/crypto/keys";
 
@@ -39,7 +41,12 @@ type Props = {
   hasPassword: boolean;
 };
 
-type Step = "idle" | "confirm" | "show-recovery" | "regenerate";
+type Step =
+  | "idle"
+  | "confirm"
+  | "show-recovery"
+  | "regenerate"
+  | "reset-passphrase";
 
 const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
   const [loading, setLoading] = useState(true);
@@ -53,6 +60,8 @@ const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
   const [currentPassword, setCurrentPassword] = useState("");
   const [ackSaved, setAckSaved] = useState(false);
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
+  const [recoveryKeyInput, setRecoveryKeyInput] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const applyBundle = useCallback(async (data: KeyBundle) => {
@@ -104,6 +113,8 @@ const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
     setCurrentPassword("");
     setAckSaved(false);
     setRecoveryKey(null);
+    setRecoveryKeyInput("");
+    setFormError(null);
     setCopied(false);
     setStep("idle");
   };
@@ -219,6 +230,94 @@ const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
     setPassphraseConfirm("");
     setAckSaved(false);
     setRecoveryKey(null);
+    setFormError(null);
+  };
+
+  const startResetPassphrase = () => {
+    setStep("reset-passphrase");
+    setPassphrase("");
+    setPassphraseConfirm("");
+    setRecoveryKeyInput("");
+    setFormError(null);
+  };
+
+  const handleResetPassphrase = async () => {
+    const recovery = recoveryKeyInput.trim();
+    if (!recovery) {
+      setFormError("Enter your Recovery Key.");
+      return;
+    }
+    if (passphrase.length < 8) {
+      setFormError("New vault passphrase must be at least 8 characters.");
+      return;
+    }
+    if (passphrase !== passphraseConfirm) {
+      setFormError("New passphrases do not match.");
+      return;
+    }
+
+    setBusy(true);
+    setFormError(null);
+    try {
+      let envelope = bundle?.wrappedMasterKey ?? null;
+      if (!envelope) {
+        const refreshed = await loadBundle();
+        envelope = refreshed?.wrappedMasterKey ?? null;
+      }
+      if (!envelope) {
+        setFormError(
+          "Vault envelope is missing. Retry loading encryption settings, then try again."
+        );
+        return;
+      }
+
+      let masterKey: CryptoKey;
+      try {
+        masterKey = await unlockWithRecoveryKey(envelope, recovery);
+      } catch {
+        setFormError(
+          "That Recovery Key doesn't match this vault. Check it and try again."
+        );
+        return;
+      }
+
+      const rewrapped = await rewrapAfterRecovery({
+        masterKey,
+        newPassphrase: passphrase,
+        recoveryKey: recovery,
+      });
+
+      const res = await fetch("/api/keys/recover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recoveryKey: recovery,
+          wrappedMasterKey: rewrapped.wrappedMasterKey,
+          recoveryKeyHash: rewrapped.recoveryKeyHash,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFormError(
+          data.error || "Could not reset the vault passphrase. Try again."
+        );
+        return;
+      }
+
+      setMasterKey(masterKey);
+      setBundle(data as KeyBundle);
+      toast.success("Vault passphrase updated using your Recovery Key.");
+      resetUpgradeForm();
+    } catch (error) {
+      console.error(error);
+      setFormError(
+        error instanceof Error
+          ? error.message
+          : "Could not reset the vault passphrase."
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleRegenerateRecovery = async () => {
@@ -462,14 +561,108 @@ const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
             Your Recovery Key can reset the vault passphrase if you forget it.
             Regenerate it anytime while you still know your passphrase.
           </p>
-          <button
-            type="button"
-            onClick={startRegenerate}
-            className="inline-flex items-center gap-2 rounded-lg bg-white dark:bg-[#2a2e32] hover:bg-slate-50 dark:hover:bg-[#1e2125] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 px-4 py-2 text-sm font-medium transition"
-          >
-            <KeyRound className="h-4 w-4" />
-            Regenerate Recovery Key
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={startResetPassphrase}
+              className="inline-flex items-center gap-2 rounded-lg bg-white dark:bg-[#2a2e32] hover:bg-slate-50 dark:hover:bg-[#1e2125] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 px-4 py-2 text-sm font-medium transition"
+            >
+              <KeyRound className="h-4 w-4" />
+              Reset passphrase with Recovery Key
+            </button>
+            <button
+              type="button"
+              onClick={startRegenerate}
+              className="inline-flex items-center gap-2 rounded-lg bg-white dark:bg-[#2a2e32] hover:bg-slate-50 dark:hover:bg-[#1e2125] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 px-4 py-2 text-sm font-medium transition"
+            >
+              <KeyRound className="h-4 w-4" />
+              Regenerate Recovery Key
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isZk && step === "reset-passphrase" && (
+        <div className="mt-6 space-y-4 border-t border-slate-200 dark:border-white/10 pt-6">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+            Reset passphrase with Recovery Key
+          </h3>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Enter the Recovery Key you saved when you enabled Zero-Knowledge
+            Vault, then choose a new vault passphrase.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-2 sm:col-span-2">
+              <span className="text-sm font-medium text-slate-900 dark:text-white">
+                Recovery Key
+              </span>
+              <input
+                type="text"
+                autoComplete="off"
+                spellCheck={false}
+                value={recoveryKeyInput}
+                onChange={(e) => setRecoveryKeyInput(e.target.value)}
+                placeholder="PS-XXXX-..."
+                className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#272b2f] text-slate-900 dark:text-white px-4 py-2 font-mono text-sm outline-none ring-2 ring-transparent transition focus:ring-2 focus:ring-sky-500/50"
+              />
+            </label>
+            <label className="flex flex-col gap-2">
+              <span className="text-sm font-medium text-slate-900 dark:text-white">
+                New vault passphrase
+              </span>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={passphrase}
+                onChange={(e) => setPassphrase(e.target.value)}
+                placeholder="At least 8 characters"
+                className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#272b2f] text-slate-900 dark:text-white px-4 py-2 text-sm outline-none ring-2 ring-transparent transition focus:ring-2 focus:ring-sky-500/50"
+              />
+            </label>
+            <label className="flex flex-col gap-2">
+              <span className="text-sm font-medium text-slate-900 dark:text-white">
+                Confirm new passphrase
+              </span>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={passphraseConfirm}
+                onChange={(e) => setPassphraseConfirm(e.target.value)}
+                placeholder="Re-enter passphrase"
+                className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#272b2f] text-slate-900 dark:text-white px-4 py-2 text-sm outline-none ring-2 ring-transparent transition focus:ring-2 focus:ring-sky-500/50"
+              />
+            </label>
+          </div>
+          {formError && (
+            <p className="text-sm text-red-600 dark:text-red-400" role="alert">
+              {formError}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleResetPassphrase}
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {busy ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Resetting…
+                </>
+              ) : (
+                "Reset passphrase"
+              )}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={resetUpgradeForm}
+              className="text-sm text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+            >
+              Cancel
+            </button>
+          </div>
         </div>
       )}
 
