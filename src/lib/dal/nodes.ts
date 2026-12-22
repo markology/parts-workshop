@@ -3,6 +3,7 @@ import { assertMapAccess } from "./access";
 import { DalNotFoundError } from "./errors";
 
 export type NodeCreateInput = {
+  id?: string;
   kind: NodeKind;
   ciphertext: string;
   iv: string;
@@ -53,6 +54,7 @@ export async function createNode(
 
   return db.node.create({
     data: {
+      ...(data.id ? { id: data.id } : {}),
       mapId,
       userId: mapOwnerId,
       kind: data.kind,
@@ -63,6 +65,15 @@ export async function createNode(
       schemaVersion: data.schemaVersion ?? 1,
     },
   });
+}
+
+export async function deleteNodesForMap(
+  db: PrismaClient,
+  actorUserId: string,
+  mapId: string
+): Promise<void> {
+  await assertMapAccess(db, actorUserId, mapId, "write");
+  await db.node.deleteMany({ where: { mapId } });
 }
 
 export async function updateNode(

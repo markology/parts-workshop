@@ -3,6 +3,7 @@ import { assertOwner } from "./access";
 import { DalNotFoundError } from "./errors";
 
 export type PartCreateInput = {
+  id?: string;
   title: string;
   name: string;
   partType: string;
@@ -65,6 +66,7 @@ export async function createPart(
 
   return db.part.create({
     data: {
+      ...(data.id ? { id: data.id } : {}),
       userId,
       title: data.title,
       name: data.name,

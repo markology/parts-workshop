@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSaveMap } from "./useSaveMap";
 import { useWorkingStore } from "../stores/useWorkingStore";
+import { saveCanvasMap } from "@/lib/canvasAdapter/client";
 
 export const useAutoSave = () => {
   const saveMap = useSaveMap();
@@ -39,28 +40,25 @@ export const useAutoSave = () => {
     });
   };
 
-  // Autosave every 60 seconds
+  // Autosave every 30 seconds
   useEffect(() => {
     const interval = setInterval(saveIfDirty, 30000);
     return () => clearInterval(interval);
   }, []);
 
-  // Save on tab close
+  // Save on tab close — encrypt first, then keepalive fetch (never plaintext beacon).
   useEffect(() => {
     const handleBeforeUnload = () => {
-      if (isDirty()) {
-        const { mapId, nodes, edges, sidebarImpressions } =
-          useWorkingStore.getState();
-        const payload = JSON.stringify({
-          mapId,
-          nodes,
-          edges,
-          sidebarImpressions,
-        });
-        const blob = new Blob([payload], { type: "application/json" });
-
-        navigator.sendBeacon("/api/maps/save", blob);
-      }
+      if (!isDirty()) return;
+      const { mapId, nodes, edges, sidebarImpressions, workspaceBgColor } =
+        useWorkingStore.getState();
+      void saveCanvasMap(mapId, {
+        title: "",
+        nodes: nodes as never,
+        edges: edges as never,
+        sidebarImpressions,
+        workspaceBgColor,
+      });
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);

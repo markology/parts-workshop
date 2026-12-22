@@ -1,7 +1,25 @@
 import { getServerSession } from "next-auth";
-import { prisma } from "@/lib/prisma";
 import { authOptions } from "@/lib/authOptions";
+import { prisma } from "@/lib/prisma";
 import type { NextApiRequest, NextApiResponse } from "next";
+import {
+  CanvasPayloadValidationError,
+  createEncryptedMap,
+  listEncryptedMaps,
+} from "@/lib/canvasAdapter/server";
+import type { EncryptedCanvasWrite } from "@/lib/canvasAdapter/types";
+import { DalAuthorizationError, DalNotFoundError } from "@/lib/dal/errors";
+
+function isEncryptedWrite(body: unknown): body is EncryptedCanvasWrite {
+  if (!body || typeof body !== "object") return false;
+  const value = body as EncryptedCanvasWrite;
+  return (
+    typeof value.wrappedMapKey === "string" &&
+    !!value.map &&
+    typeof value.map.ciphertext === "string" &&
+    typeof value.map.iv === "string"
+  );
+}
 
 export default async function handler(
   req: NextApiRequest,
@@ -13,13 +31,11 @@ export default async function handler(
     return res.status(401).json({ error: "Unauthorized" });
   }
 
+  const userId = session.user.id;
+
   if (req.method === "GET") {
     try {
-      const maps = await prisma.map.findMany({
-        where: { userId: session.user.id },
-        orderBy: { updatedAt: "desc" },
-      });
-
+      const maps = await listEncryptedMaps(prisma, userId);
       return res.status(200).json(maps);
     } catch {
       return res.status(500).json({ error: "Failed to fetch maps" });
@@ -28,20 +44,24 @@ export default async function handler(
 
   if (req.method === "POST") {
     try {
-      const { title, nodes, edges, sidebarImpressions } = req.body;
+      if (!isEncryptedWrite(req.body)) {
+        return res.status(400).json({
+          error: "Encrypted canvas payload required",
+        });
+      }
 
-      const newMap = await prisma.map.create({
-        data: {
-          userId: session.user.id,
-          title,
-          nodes,
-          edges,
-          sidebarImpressions,
-        },
-      });
-
-      return res.status(201).json(newMap);
-    } catch {
+      const created = await createEncryptedMap(prisma, userId, req.body);
+      return res.status(201).json(created);
+    } catch (error) {
+      if (error instanceof DalAuthorizationError) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+      if (error instanceof DalNotFoundError) {
+        return res.status(404).json({ error: "Not found" });
+      }
+      if (error instanceof CanvasPayloadValidationError) {
+        return res.status(400).json({ error: error.message });
+      }
       return res.status(500).json({ error: "Failed to create map" });
     }
   }

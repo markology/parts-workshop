@@ -1,20 +1,12 @@
-// lib/storage/indexedDbStorage.ts
-import { del, get, set } from "idb-keyval";
-
-import type { PersistStorage, StorageValue } from "zustand/middleware";
-
-export function createIndexedDbStorage<T>(): PersistStorage<T> {
-  return {
-    getItem: async (name) => {
-      const str = await get<string>(name);
-      if (!str) return null;
-      return JSON.parse(str) as StorageValue<T>;
-    },
-    setItem: async (name, value) => {
-      await set(name, JSON.stringify(value));
-    },
-    removeItem: async (name) => {
-      await del(name);
-    },
-  };
+/**
+ * IndexedDB persistence is disabled for canvas user content.
+ * Maps, parts, nodes, edges, and impressions are stored only as ciphertext
+ * in Postgres via the Canvas Adapter. This module remains unused so a future
+ * persist() call cannot silently write plaintext working-map data.
+ */
+export function createIndexedDbStorage<T>(): never {
+  throw new Error(
+    "IndexedDB canvas persistence is disabled; use the encrypted Canvas Adapter"
+  );
+  void 0 as unknown as T;
 }

@@ -1,18 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
+import { loadCanvasMap } from "@/lib/canvasAdapter/client";
+import type { WorkshopNode } from "@/features/workspace/types/Nodes";
+import type { JournalEntry } from "@/features/workspace/types/Journal";
+import type { Edge } from "@xyflow/react";
 
 export const useLoadMap = (mapId: string) => {
   return useQuery({
     queryKey: ["map", mapId],
     queryFn: async () => {
-      const res = await fetch(`/api/maps/${mapId}`);
-      
-      if (!res.ok) {
-        const errorText = await res.text();
-        throw new Error(`Failed to load map: ${res.status} ${res.statusText} - ${errorText}`);
-      }
-      
-      const data = await res.json();
-      return data;
+      const map = await loadCanvasMap(mapId);
+      return {
+        ...map,
+        nodes: map.nodes as WorkshopNode[],
+        edges: map.edges as Edge[],
+        journalEntries: (map.journalEntries ?? []) as JournalEntry[],
+      };
     },
     staleTime: 0, // Always fetch fresh data
     gcTime: 0, // Don't cache data

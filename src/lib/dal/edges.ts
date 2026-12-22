@@ -3,10 +3,15 @@ import { assertMapAccess } from "./access";
 import { DalNotFoundError } from "./errors";
 
 export type EdgeCreateInput = {
+  id?: string;
   sourceNodeId: string;
   targetNodeId: string;
   sourceHandle?: string | null;
   targetHandle?: string | null;
+  ciphertext?: string | null;
+  iv?: string | null;
+  keyVersion?: number | null;
+  schemaVersion?: number;
 };
 
 export type EdgeUpdateInput = Partial<EdgeCreateInput>;
@@ -51,14 +56,28 @@ export async function createEdge(
 
   return db.edge.create({
     data: {
+      ...(data.id ? { id: data.id } : {}),
       mapId,
       userId: mapOwnerId,
       sourceNodeId: data.sourceNodeId,
       targetNodeId: data.targetNodeId,
       sourceHandle: data.sourceHandle ?? null,
       targetHandle: data.targetHandle ?? null,
+      ciphertext: data.ciphertext ?? null,
+      iv: data.iv ?? null,
+      keyVersion: data.keyVersion ?? null,
+      schemaVersion: data.schemaVersion ?? 1,
     },
   });
+}
+
+export async function deleteEdgesForMap(
+  db: PrismaClient,
+  actorUserId: string,
+  mapId: string
+): Promise<void> {
+  await assertMapAccess(db, actorUserId, mapId, "write");
+  await db.edge.deleteMany({ where: { mapId } });
 }
 
 export async function updateEdge(
