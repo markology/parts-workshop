@@ -14,7 +14,7 @@ export default function PartsBinderPage() {
   return (
     <VaultUnlockGate>
       <div className="min-h-screen text-gray-900 dark:text-white bg-gradient-to-b from-sky-50 via-indigo-50 to-rose-50 bg-[image:var(--background-gradient-dashboard)] dark:bg-[image:var(--background-gradient-dashboard)]">
-        <PageHeader pageName="Parts Binder" showDashboard={true} />
+        <PageHeader pageName="Parts" showDashboard={true} />
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
           <PartsBinder />
         </div>

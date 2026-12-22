@@ -51,6 +51,9 @@ export type PartsBankPayload = {
   Others?: unknown;
   customImpressionBuckets?: unknown;
   history?: PartsBankHistoryEntry[];
+  pinned?: boolean;
+  moodTheme?: string;
+  imageUrl?: string;
 };
 
 export type PartsBankImportMode = "light" | "full";

@@ -24,7 +24,9 @@ import {
   extractPartsBankPayload,
   livingProfileIsEmpty,
   mergeBankPayload,
+  toPartsBankPayload,
 } from "./payload";
+import { assertEncryptedBankWrite } from "./server";
 import {
   resolveCanonicalBankId,
   snapshotHasUnlinkedNamedParts,
@@ -248,6 +250,31 @@ describe("Light vs Full import", () => {
     expect(imported.fears).toEqual([SENTINEL_FEAR]);
     expect(imported.insights).toEqual(["stay curious"]);
     expect(JSON.stringify(imported.Emotions)).toContain(SENTINEL_IMPRESSION);
+  });
+
+  it("keeps pinned and moodTheme when a map autosave omits them", () => {
+    const existing = {
+      ...samplePayload(),
+      pinned: true,
+      moodTheme: "sunrise",
+      imageUrl: "https://example.com/part.png",
+    };
+    const incoming = extractPartsBankPayload({
+      id: "node-1",
+      type: "part",
+      data: {
+        name: SENTINEL_NAME,
+        label: SENTINEL_NAME,
+        partType: "manager",
+        scratchpad: SENTINEL_SCRATCHPAD,
+        needs: [SENTINEL_NEED],
+        fears: [SENTINEL_FEAR],
+      },
+    });
+    const merged = mergeBankPayload(incoming, existing);
+    expect(merged.pinned).toBe(true);
+    expect(merged.moodTheme).toBe("sunrise");
+    expect(merged.imageUrl).toBe("https://example.com/part.png");
   });
 });
 
@@ -895,7 +922,7 @@ describe("Parts Bank transformations", () => {
     expect(split.created[0]?.history?.[0]?.summary).toContain("Split from");
   });
 
-  it("fades a part into the Graveyard, restores it, then permanently deletes the bank row", async () => {
+  it("archives a part, restores it, then permanently deletes the bank row", async () => {
     const { dek } = await ownerBankDek();
     const created = await createEncryptedBankPart(
       db,
@@ -953,5 +980,136 @@ describe("Parts Bank transformations", () => {
     const persisted = JSON.stringify(rows);
     expect(persisted).not.toContain(SENTINEL_NOTE);
     expect(persisted).not.toContain(SENTINEL_HISTORY);
+    expect(faded.history?.at(-1)?.summary).toBe("Archived");
+  });
+});
+
+describe("Pinned parts and Focus Session", () => {
+  it("stores pin, moodTheme, and imageUrl only inside the encrypted payload", async () => {
+    const { dek } = await ownerBankDek();
+    const created = await createEncryptedBankPart(
+      db,
+      ownerId,
+      await encryptPayload(samplePayload(), dek)
+    );
+    const pinned = {
+      ...toPartsBankPayload(samplePayload()),
+      pinned: true,
+      moodTheme: "meadow",
+      imageUrl: "https://example.com/sunny.png",
+    };
+    await updateEncryptedBankPart(
+      db,
+      ownerId,
+      created.id,
+      await encryptPayload(pinned, dek)
+    );
+
+    const stored = await getEncryptedBankPart(db, ownerId, created.id);
+    const decrypted = await decryptPayload<PartsBankPayload>(
+      {
+        ciphertext: stored.ciphertext!,
+        iv: stored.iv!,
+        keyVersion: stored.keyVersion ?? 1,
+        schemaVersion: 1,
+      },
+      dek
+    );
+    expect(decrypted.pinned).toBe(true);
+    expect(decrypted.moodTheme).toBe("meadow");
+    expect(decrypted.imageUrl).toBe("https://example.com/sunny.png");
+
+    const unpinned = { ...pinned, pinned: false };
+    await updateEncryptedBankPart(
+      db,
+      ownerId,
+      created.id,
+      await encryptPayload(unpinned, dek)
+    );
+    const after = await decryptPayload<PartsBankPayload>(
+      {
+        ciphertext: (await getEncryptedBankPart(db, ownerId, created.id)).ciphertext!,
+        iv: (await getEncryptedBankPart(db, ownerId, created.id)).iv!,
+        keyVersion: 1,
+        schemaVersion: 1,
+      },
+      dek
+    );
+    expect(after.pinned).toBe(false);
+
+    const rows = await db.part.findMany({ where: { userId: ownerId } });
+    const persisted = JSON.stringify(rows);
+    expect(persisted).not.toContain("meadow");
+    expect(persisted).not.toContain("https://example.com/sunny.png");
+    expect(() =>
+      assertEncryptedBankWrite({
+        ciphertext: "abc",
+        iv: "def",
+        pinned: true,
+      })
+    ).toThrow(/ciphertext/i);
+  });
+
+  it("lets a Focus Session edit the canonical bank part without creating a map", async () => {
+    const { dek } = await ownerBankDek();
+    const created = await createEncryptedBankPart(
+      db,
+      ownerId,
+      await encryptPayload(
+        {
+          ...samplePayload(),
+          pinned: true,
+          moodTheme: "honey",
+        },
+        dek
+      )
+    );
+    const mapsBefore = await db.map.count({ where: { userId: ownerId } });
+    const focused = {
+      ...toPartsBankPayload({
+        ...samplePayload(),
+        pinned: true,
+        moodTheme: "honey",
+      }),
+      scratchpad: "Focus session scratchpad",
+      needs: ["safety", SENTINEL_NEED],
+      fears: [SENTINEL_FEAR],
+      insights: ["I can pause"],
+      Emotions: [
+        {
+          id: "focus-imp-1",
+          type: "emotion",
+          data: { label: SENTINEL_IMPRESSION },
+        },
+      ],
+    };
+    await updateEncryptedBankPart(
+      db,
+      ownerId,
+      created.id,
+      await encryptPayload(focused, dek)
+    );
+
+    const stored = await getEncryptedBankPart(db, ownerId, created.id);
+    const decrypted = await decryptPayload<PartsBankPayload>(
+      {
+        ciphertext: stored.ciphertext!,
+        iv: stored.iv!,
+        keyVersion: stored.keyVersion ?? 1,
+        schemaVersion: 1,
+      },
+      dek
+    );
+    expect(decrypted.scratchpad).toBe("Focus session scratchpad");
+    expect(decrypted.needs).toEqual(["safety", SENTINEL_NEED]);
+    expect(decrypted.pinned).toBe(true);
+    expect(decrypted.moodTheme).toBe("honey");
+    expect(await db.map.count({ where: { userId: ownerId } })).toBe(mapsBefore);
+
+    const rows = await db.part.findMany({ where: { userId: ownerId } });
+    const persisted = JSON.stringify(rows);
+    expect(persisted).not.toContain("Focus session scratchpad");
+    expect(persisted).not.toContain(SENTINEL_IMPRESSION);
+    expect(persisted).not.toContain("honey");
   });
 });

@@ -428,6 +428,108 @@ export async function restorePartsBankEntry(
   );
 }
 
+export async function createPartsBankPart(input?: {
+  name?: string;
+  partType?: string;
+  customPartType?: string;
+  moodTheme?: string;
+}): Promise<string> {
+  const name = input?.name?.trim() || "New part";
+  return savePartsBankEntry(
+    {
+      v: 1,
+      name,
+      label: name,
+      partType: input?.partType?.trim() || "custom",
+      customPartType: input?.customPartType,
+      moodTheme: input?.moodTheme,
+      pinned: false,
+      scratchpad: "",
+      needs: [],
+      fears: [],
+      insights: [],
+      Emotions: [],
+      Thoughts: [],
+      Sensations: [],
+      Behaviors: [],
+      Others: [],
+      customImpressionBuckets: {},
+      history: [],
+    },
+    null,
+    { status: "ACTIVE" }
+  );
+}
+
+export async function setPartsBankPinned(
+  partId: string,
+  pinned: boolean
+): Promise<void> {
+  const entry = await readBankEntry(partId);
+  await savePartsBankEntry(
+    {
+      ...toPartsBankPayload(entry),
+      pinned,
+    },
+    partId
+  );
+}
+
+export async function setPartsBankMood(
+  partId: string,
+  input: { moodTheme?: string; imageUrl?: string; image?: string }
+): Promise<void> {
+  const entry = await readBankEntry(partId);
+  const imageUrl = input.imageUrl ?? input.image;
+  await savePartsBankEntry(
+    {
+      ...toPartsBankPayload(entry),
+      moodTheme: input.moodTheme ?? entry.moodTheme,
+      imageUrl,
+      image: imageUrl,
+    },
+    partId
+  );
+}
+
+export async function updatePartsBankLivingProfile(
+  partId: string,
+  patch: Partial<
+    Pick<
+      PartsBankPayload,
+      | "name"
+      | "label"
+      | "scratchpad"
+      | "needs"
+      | "fears"
+      | "insights"
+      | "Emotions"
+      | "Thoughts"
+      | "Sensations"
+      | "Behaviors"
+      | "Others"
+      | "customImpressionBuckets"
+      | "age"
+      | "gender"
+    >
+  >
+): Promise<void> {
+  const entry = await readBankEntry(partId);
+  if (!isActiveBankStatus(entry.status)) {
+    throw new Error("Only active parts can be edited in a Focus Session");
+  }
+  const nextName = patch.name?.trim() || patch.label?.trim() || entry.name;
+  await savePartsBankEntry(
+    {
+      ...toPartsBankPayload(entry),
+      ...patch,
+      name: nextName,
+      label: nextName,
+    },
+    partId
+  );
+}
+
 export async function createWorkspaceFromBankParts(
   partIds: string[],
   mode: "light" | "full"

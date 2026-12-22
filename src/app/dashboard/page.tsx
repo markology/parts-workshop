@@ -33,6 +33,7 @@ import {
   listCanvasMaps,
 } from "@/lib/canvasAdapter/client";
 import DashboardStartWorkspace from "./DashboardStartWorkspace";
+import DashboardPinnedParts from "./DashboardPinnedParts";
 import PartsBinderOverlay from "@/app/parts/PartsBinderOverlay";
 
 interface WorkspaceData {
@@ -431,6 +432,8 @@ function WorkspacesPageInner() {
             </div>
           </section>
         )}
+
+        {!loading && !error && <DashboardPinnedParts />}
 
         {/* Empty State */}
         {!loading && !error && workspaces.length === 0 && (

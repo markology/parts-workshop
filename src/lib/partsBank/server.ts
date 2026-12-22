@@ -34,6 +34,9 @@ const PLAINTEXT_FIELDS = [
   "history",
   "note",
   "description",
+  "pinned",
+  "moodTheme",
+  "imageUrl",
 ] as const;
 
 const BANK_STATUSES = new Set(["ACTIVE", "FADED", "MERGED", "SPLIT"]);

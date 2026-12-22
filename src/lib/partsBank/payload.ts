@@ -74,6 +74,7 @@ export function extractPartsBankPayload(node: CanvasNodeLike): PartsBankPayload 
     history: Array.isArray(data.history)
       ? (data.history as PartsBankPayload["history"])
       : undefined,
+    imageUrl: asString(data.imageUrl) ?? asString(data.image),
   };
 }
 
@@ -133,6 +134,10 @@ export function mergeBankPayload(
   return {
     ...merged,
     history: incoming.history ?? existing.history,
+    pinned: incoming.pinned ?? existing.pinned,
+    moodTheme: incoming.moodTheme ?? existing.moodTheme,
+    image: incoming.image ?? existing.image,
+    imageUrl: incoming.imageUrl ?? existing.imageUrl ?? incoming.image ?? existing.image,
   };
 }
 
@@ -171,6 +176,9 @@ export function toPartsBankPayload(entry: PartsBankPayload): PartsBankPayload {
     Others: entry.Others,
     customImpressionBuckets: entry.customImpressionBuckets,
     history: entry.history,
+    pinned: entry.pinned,
+    moodTheme: entry.moodTheme,
+    imageUrl: entry.imageUrl ?? entry.image,
   };
 }
 

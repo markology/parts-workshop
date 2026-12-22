@@ -277,7 +277,7 @@ export function fadePartPayload(
   payload: PartsBankPayload,
   note?: string
 ): PartsBankPayload {
-  return appendHistory(payload, "fade", "Faded away", note);
+  return appendHistory(payload, "fade", "Archived", note);
 }
 
 export function restorePartPayload(

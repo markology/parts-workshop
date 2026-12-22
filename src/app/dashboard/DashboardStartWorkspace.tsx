@@ -103,23 +103,11 @@ export default function DashboardStartWorkspace({
         {mode === "choose" ? (
           <div className="space-y-4">
             <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
-              Start a workspace
+              New Workspace
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-300">
-              Begin with an empty map, or bring parts you already know.
+              Start with parts you already know, or begin with a blank workspace.
             </p>
-            <button
-              type="button"
-              onClick={() => void onFresh()}
-              className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-900"
-            >
-              <p className="font-semibold text-slate-900 dark:text-white">
-                Fresh workspace
-              </p>
-              <p className="text-sm text-slate-500">
-                Open an empty map and add parts as you go.
-              </p>
-            </button>
             <button
               type="button"
               onClick={() => setMode("bank")}
@@ -127,10 +115,22 @@ export default function DashboardStartWorkspace({
               data-start-from-parts-bank
             >
               <p className="font-semibold text-slate-900 dark:text-white">
-                Start from Parts Binder
+                Start with existing parts
               </p>
               <p className="text-sm text-slate-500">
-                Pick one or more active parts from the binder and place them on a new map.
+                Pick one or more parts and place them on a new workspace.
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => void onFresh()}
+              className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-900"
+            >
+              <p className="font-semibold text-slate-900 dark:text-white">
+                Start blank workspace
+              </p>
+              <p className="text-sm text-slate-500">
+                Open an empty workspace and add parts as you go.
               </p>
             </button>
           </div>
@@ -138,7 +138,7 @@ export default function DashboardStartWorkspace({
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
-                Start from Parts Binder
+                Start with existing parts
               </h2>
               <button
                 type="button"
@@ -212,7 +212,7 @@ export default function DashboardStartWorkspace({
             >
               {busy
                 ? "Starting…"
-                : `Start workspace (${selectedCount})`}
+                : `Create Workspace (${selectedCount}) →`}
             </button>
           </div>
         )}
