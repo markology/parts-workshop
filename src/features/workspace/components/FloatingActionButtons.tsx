@@ -822,7 +822,7 @@ const FloatingActionButtons = () => {
       <button
         type="button"
         onClick={() => setShowPartsBankDrawer(true)}
-        className="md:hidden fixed bottom-4 right-4 z-[52] w-12 h-12 rounded-full shadow-sm flex items-center justify-center bg-[var(--theme-component)] hover:bg-[var(--theme-component-hover)] text-[var(--theme-button-text)]"
+        className="md:hidden fixed bottom-6 right-4 z-[52] w-12 h-12 rounded-full shadow-sm flex items-center justify-center bg-[var(--theme-component)] hover:bg-[var(--theme-component-hover)] text-[var(--theme-button-text)]"
         title="Parts Bank"
         aria-label="Open Parts Bank"
         data-parts-bank-trigger
