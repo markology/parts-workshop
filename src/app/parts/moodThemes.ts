@@ -122,25 +122,6 @@ export const MOOD_THEME: Record<MoodKey, MoodTheme> = {
   },
 };
 
-const LEGACY_MOOD_MAP: Record<string, MoodKey> = {
-  sunlit: "sunlit",
-  sunrise: "sunlit",
-  honey: "sunlit",
-  lemon: "sunlit",
-  peach: "coral",
-  coral: "coral",
-  electric: "electric",
-  lilac: "electric",
-  twilight: "twilight",
-  sky: "twilight",
-  blossom: "blossom",
-  berry: "blossom",
-  ember: "ember",
-  storm: "storm",
-  mint: "storm",
-  meadow: "meadow",
-};
-
 function hashString(value: string): number {
   let hash = 0;
   for (const char of value) {
@@ -152,13 +133,13 @@ function hashString(value: string): number {
 export function resolveMoodKey(
   partId: string,
   moodTheme?: string,
-  role?: string
+  _role?: string
 ): MoodKey {
-  const mapped = moodTheme ? LEGACY_MOOD_MAP[moodTheme.trim().toLowerCase()] : undefined;
-  if (mapped) return mapped;
-  const seed = `${partId}::${(role || "custom").toLowerCase()}`;
-  const mixed = hashString(seed) ^ hashString(partId.split("").reverse().join(""));
-  return MOOD_KEYS[mixed % MOOD_KEYS.length] ?? "sunlit";
+  const explicit = moodTheme?.trim().toLowerCase();
+  if (explicit && (MOOD_KEYS as string[]).includes(explicit)) {
+    return explicit as MoodKey;
+  }
+  return MOOD_KEYS[hashString(partId) % MOOD_KEYS.length] ?? "sunlit";
 }
 
 export function moodThemeFor(

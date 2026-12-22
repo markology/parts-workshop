@@ -86,6 +86,14 @@ function WorkspacesPageInner() {
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const savedScrollY = useRef<number>(0);
 
+  useEffect(() => {
+    const previous = document.body.style.background;
+    document.body.style.background = "#FAF8F4";
+    return () => {
+      document.body.style.background = previous;
+    };
+  }, []);
+
   // Load workspaces from API
   useEffect(() => {
     const loadWorkspaces = async () => {
@@ -272,7 +280,10 @@ function WorkspacesPageInner() {
   }
 
   return (
-    <div className="min-h-screen text-gray-900 dark:text-white bg-gradient-to-b from-sky-50 via-indigo-50 to-rose-50 bg-[image:var(--background-gradient-dashboard)] dark:bg-[image:var(--background-gradient-dashboard)]">
+    <div
+      className="min-h-screen text-gray-900 dark:text-white"
+      style={{ background: "#FAF8F4" }}
+    >
       <PageHeader
         pageName="Dashboard"
         showDashboard={false}

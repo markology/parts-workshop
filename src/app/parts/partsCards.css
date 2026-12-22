@@ -44,20 +44,12 @@
 }
 
 .ps-card-actions {
-  opacity: 1;
-}
-
-@media (max-width: 640px) {
-  .ps-card-actions button[data-parts-workspace-toggle] {
-    padding: 3px 7px;
-    font-size: 9px;
-  }
+  opacity: 0;
+  pointer-events: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .ps-card-actions {
-    opacity: 0;
-    pointer-events: none;
     transition: opacity 140ms ease;
   }
 
@@ -66,6 +58,12 @@
   .ps-collectible:focus-within .ps-card-actions {
     opacity: 1;
     pointer-events: auto;
+  }
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 640px) {
+  .ps-card-actions {
+    display: none;
   }
 }
 

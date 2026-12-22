@@ -374,27 +374,40 @@ export default function PartsBinder({
               <button
                 type="button"
                 onClick={onClose}
-                className="text-sm text-[#8a837a] hover:text-[#3f3a34]"
+                className="hover:text-[#3f3a34]"
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  letterSpacing: "0.08em",
+                  color: "#8B857B",
+                }}
                 aria-label="Close Parts Binder"
                 data-parts-binder-close
               >
-                ← Workspaces
+                ← WORKSPACES
               </button>
             ) : (
               <Link
                 href="/dashboard"
-                className="text-sm text-[#8a837a] hover:text-[#3f3a34]"
+                className="hover:text-[#3f3a34]"
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  letterSpacing: "0.08em",
+                  color: "#8B857B",
+                }}
                 data-parts-binder-back
               >
-                ← Workspaces
+                ← WORKSPACES
               </Link>
             )}
             <h1
-              className="mt-1 text-[#2a2622]"
+              className="mt-1"
               style={{
                 fontSize: 26,
                 fontWeight: 600,
                 letterSpacing: "-0.02em",
+                color: "#1C1A17",
               }}
             >
               Your Parts
@@ -462,7 +475,7 @@ export default function PartsBinder({
                   aria-pressed={active}
                   className="rounded-full px-3 py-1.5 text-sm"
                   style={{
-                    background: active ? "#fff" : "transparent",
+                    background: active ? "#FFFFFF" : "transparent",
                     border: active
                       ? "1px solid rgba(30,28,24,0.14)"
                       : "1px solid transparent",

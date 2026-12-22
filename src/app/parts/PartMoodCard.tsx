@@ -4,7 +4,7 @@ import type { DragEvent, MouseEvent, ReactNode } from "react";
 import { Pin } from "lucide-react";
 import type { DecryptedPartsBankEntry } from "@/lib/partsBank";
 import CardArtwork from "./CardArtwork";
-import { moodThemeFor, partRoleLabel } from "./moodThemes";
+import { moodThemeFor, partImageSrc, partRoleLabel } from "./moodThemes";
 import "./partsCards.css";
 
 type CardSize = "grid" | "mini" | "zoomed";
@@ -147,24 +147,24 @@ export default function PartMoodCard({
             className="relative block w-full text-left"
           >
             <CardArtwork
-              partId={entry.partId}
-              moodTheme={entry.moodTheme}
-              role={role}
-              imageUrl={entry.imageUrl}
-              image={entry.image}
+              mood={theme.key}
+              imageUrl={partImageSrc(entry)}
               height={artHeight}
             />
-            {entry.pinned && !mini && (
+            {(entry.pinned || selected) && !mini && (
               <span
-                className="absolute left-2 top-2 inline-flex h-6 w-6 items-center justify-center rounded-full"
+                className="absolute left-2 top-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1"
                 style={{
-                  background: "rgba(255,255,255,0.92)",
+                  background: "rgba(255,255,255,0.88)",
                   color: theme.frame,
-                  boxShadow: "0 4px 10px rgba(30,28,24,0.12)",
+                  boxShadow: "0 2px 6px rgba(30,28,24,0.10)",
+                  fontSize: 10,
+                  fontWeight: 700,
                 }}
-                aria-label="Pinned"
+                aria-label={selected ? "Selected" : "Pinned"}
+                data-parts-card-badge
               >
-                <Pin className="h-3 w-3" />
+                {selected ? "✓" : <Pin className="h-2.5 w-2.5" />}
               </span>
             )}
           </button>
