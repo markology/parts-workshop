@@ -93,6 +93,7 @@ export async function loadEncryptedCanvas(
       id: node.id,
       kind: node.kind,
       partId: node.partId,
+      bankPartId: node.bankPartId,
       ciphertext: node.ciphertext,
       iv: node.iv,
       keyVersion: node.keyVersion,

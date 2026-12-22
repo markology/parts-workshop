@@ -80,6 +80,7 @@ export type EncryptedCanvasRead = {
     id: string;
     kind: NodeKind;
     partId: string | null;
+    bankPartId?: string | null;
     ciphertext: string;
     iv: string;
     keyVersion: number;

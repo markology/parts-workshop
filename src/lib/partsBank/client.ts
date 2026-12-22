@@ -20,12 +20,14 @@ import { ensureVaultUnlocked } from "@/lib/crypto/unlockVault";
 import type { CanvasNodeLike, CanvasSnapshot } from "@/lib/canvasAdapter/types";
 import { isPartNode } from "@/lib/canvasAdapter/nodeKind";
 import {
-  bankIdentityKey,
-  bankPartIdFromNode,
   extractPartsBankPayload,
   isSavableBankPart,
   mergeBankPayload,
 } from "./payload";
+import {
+  resolveCanonicalBankId,
+  stampBankPartIdOnNode,
+} from "./canonical";
 import type {
   DecryptedPartsBankEntry,
   EncryptedPartsBankWrite,
@@ -134,6 +136,7 @@ async function decryptBankRecord(
     ...payload,
     partId: record.id,
     appearanceCount: record.appearanceCount,
+    mapIds: record.mapIds ?? [],
     updatedAt: record.updatedAt,
   };
 }
@@ -222,40 +225,14 @@ export async function deletePartsBankEntry(partId: string): Promise<void> {
   }
 }
 
-function matchExistingBankId(
-  payload: PartsBankPayload,
-  existing: DecryptedPartsBankEntry[]
-): string | null {
-  const key = bankIdentityKey(payload);
-  const matches = existing.filter((entry) => bankIdentityKey(entry) === key);
-  if (matches.length === 0) return null;
-  matches.sort((a, b) => {
-    const aEmpty = livingProfileRank(a);
-    const bEmpty = livingProfileRank(b);
-    if (aEmpty !== bEmpty) return aEmpty - bEmpty;
-    return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
-  });
-  return matches[0]?.partId ?? null;
-}
-
-function livingProfileRank(payload: PartsBankPayload): number {
-  return payload.scratchpad ||
-    (payload.needs?.length ?? 0) > 0 ||
-    (payload.fears?.length ?? 0) > 0 ||
-    (Array.isArray(payload.Emotions) && payload.Emotions.length > 0)
-    ? 0
-    : 1;
-}
-
 export async function saveCanvasNodeToBank(
   node: CanvasNodeLike,
   existingEntries?: DecryptedPartsBankEntry[]
 ): Promise<string | null> {
   if (!isSavableBankPart(node)) return null;
   const payload = extractPartsBankPayload(node);
-  const existingId =
-    bankPartIdFromNode(node) ??
-    matchExistingBankId(payload, existingEntries ?? (await listPartsBank()));
+  const existing = existingEntries ?? (await listPartsBank());
+  const existingId = resolveCanonicalBankId(node, existing);
   return savePartsBankEntry(payload, existingId);
 }
 
@@ -280,15 +257,24 @@ export async function syncSnapshotPartsToBank(
         nodes.push(node);
         continue;
       }
-      const data = {
-        ...(node.data ?? {}),
+      const stamped = stampBankPartIdOnNode(node, partId);
+      nodes.push(stamped);
+      const payload = extractPartsBankPayload(stamped);
+      const existingIndex = existing.findIndex((entry) => entry.partId === partId);
+      const nextEntry: DecryptedPartsBankEntry = {
+        ...(existingIndex >= 0 ? existing[existingIndex] : payload),
+        ...payload,
         partId,
+        appearanceCount:
+          existingIndex >= 0 ? existing[existingIndex]!.appearanceCount : 0,
+        mapIds: existingIndex >= 0 ? existing[existingIndex]!.mapIds : [],
+        updatedAt: new Date().toISOString(),
       };
-      nodes.push({
-        ...node,
-        partId,
-        data,
-      });
+      if (existingIndex >= 0) {
+        existing[existingIndex] = nextEntry;
+      } else {
+        existing.push(nextEntry);
+      }
     } catch {
       nodes.push(node);
     }

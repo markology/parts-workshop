@@ -32,6 +32,7 @@ import {
   deleteCanvasMap,
   listCanvasMaps,
 } from "@/lib/canvasAdapter/client";
+import DashboardPartsBank from "./DashboardPartsBank";
 
 interface WorkspaceData {
   id: string;
@@ -448,6 +449,8 @@ function WorkspacesPageInner() {
             </div>
           </div>
         )}
+
+        {!loading && !error && <DashboardPartsBank />}
 
         {/* Workspaces Grid */}
         {!loading && !error && workspaces.length > 0 && (

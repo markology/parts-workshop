@@ -13,6 +13,7 @@ import {
   Mail,
   Sparkles,
   User,
+  Archive,
 } from "lucide-react";
 import StudioAssistantButton from "@/components/StudioAssistantButton";
 import StudioAssistant from "@/components/StudioAssistant";
@@ -78,6 +79,7 @@ const FloatingActionButtons = () => {
   const selectedPartId = useUIStore((s) => s.selectedPartId);
   const setSelectedPartId = useUIStore((s) => s.setSelectedPartId);
   const setShouldAutoEditPart = useUIStore((s) => s.setShouldAutoEditPart);
+  const setShowPartsBankDrawer = useUIStore((s) => s.setShowPartsBankDrawer);
   const showPartDetailImpressionInput = useUIStore(
     (s) => s.showPartDetailImpressionInput
   );
@@ -696,6 +698,39 @@ const FloatingActionButtons = () => {
           }}
         >
           <ButtonComponent icon="dots" action="options" label="Options" />
+        </div>
+
+        <div
+          className="relative"
+          style={{
+            transform: selectedPartId
+              ? "translateX(0)"
+              : showRelationshipTypeModal && !selectedPartId
+                ? `translateX(calc(${menuWidthRef.current || 0}px + 16px))`
+                : "translateX(0)",
+            transition: "transform 0.3s cubic-bezier(0.4, 0.0, 0.2, 1)",
+            zIndex:
+              showImpressionModal || showPartDetailImpressionInput
+                ? 30
+                : showRelationshipTypeModal
+                  ? 76
+                  : 75,
+            pointerEvents:
+              showImpressionModal || showPartDetailImpressionInput
+                ? "none"
+                : "auto",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setShowPartsBankDrawer(true)}
+            className="group w-12 h-12 rounded-full shadow-sm flex items-center justify-center transition-all duration-200 bg-[var(--theme-component)] hover:bg-[var(--theme-component-hover)] shadow-[var(--theme-button-shadow)] theme-light:hover:bg-[image:var(--theme-jazz-gradient)] theme-dark:hover:bg-[var(--theme-sub-button-hover)] text-[var(--theme-button-text)]"
+            title="Parts Bank"
+            aria-label="Open Parts Bank"
+            data-parts-bank-trigger
+          >
+            <Archive className="w-5 h-5" />
+          </button>
         </div>
 
         {/* Impressions window underneath the + button */}

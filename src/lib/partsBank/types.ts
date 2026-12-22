@@ -38,12 +38,14 @@ export type PartsBankListItem = {
   keyVersion: number;
   schemaVersion: number;
   appearanceCount: number;
+  mapIds: string[];
   updatedAt: string;
 };
 
 export type DecryptedPartsBankEntry = PartsBankPayload & {
   partId: string;
   appearanceCount: number;
+  mapIds: string[];
   updatedAt: string;
 };
 

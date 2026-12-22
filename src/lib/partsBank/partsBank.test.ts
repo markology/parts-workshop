@@ -25,7 +25,14 @@ import {
   livingProfileIsEmpty,
   mergeBankPayload,
 } from "./payload";
+import {
+  resolveCanonicalBankId,
+  snapshotHasUnlinkedNamedParts,
+  stampBankPartIdOnNode,
+} from "./canonical";
+import { filterAndSortPartsBank } from "./sort";
 import { fullImportPart, lightImportPart } from "./import";
+import type { DecryptedPartsBankEntry } from "./types";
 import type { PartsBankPayload } from "./types";
 import type { CanvasSnapshot } from "@/lib/canvasAdapter/types";
 
@@ -347,5 +354,258 @@ describe("Parts Bank missing entry", () => {
     await expect(
       getEncryptedBankPart(db, ownerId, "missing-bank-part")
     ).rejects.toBeInstanceOf(DalNotFoundError);
+  });
+});
+
+async function persistMapWithBankPart(
+  mapTitle: string,
+  canvasId: string,
+  bankPartId: string,
+  nodeData: Record<string, unknown>
+) {
+  const masterKey = await generateMasterKey(true);
+  const mapDek = await generateMapDek(true);
+  const wrappedMapKey = await wrapMapDek(mapDek, masterKey);
+  const snapshot: CanvasSnapshot = {
+    title: mapTitle,
+    nodes: [
+      {
+        id: canvasId,
+        type: "part",
+        partId: bankPartId,
+        position: { x: 0, y: 0 },
+        data: {
+          type: "partData",
+          partId: bankPartId,
+          ...nodeData,
+        },
+      },
+    ],
+    edges: [],
+    sidebarImpressions: {},
+  };
+  const encryptedMap = await encryptCanvasSnapshot(
+    snapshot,
+    mapDek,
+    wrappedMapKey
+  );
+  const createdMap = await createEncryptedMap(db, ownerId, encryptedMap);
+  await persistEncryptedCanvas(db, ownerId, createdMap.id, encryptedMap);
+  return createdMap;
+}
+
+describe("Canonical Parts Bank auto-save", () => {
+  it("keeps one bank entry when the same part is imported onto two maps", async () => {
+    const { dek } = await ownerBankDek();
+    const encryptedBank = await encryptPayload(samplePayload(), dek);
+    const bankPart = await createEncryptedBankPart(db, ownerId, encryptedBank);
+
+    const first = await persistMapWithBankPart(
+      "First map",
+      "part-a",
+      bankPart.id,
+      { name: SENTINEL_NAME, label: SENTINEL_NAME }
+    );
+    const second = await persistMapWithBankPart(
+      "Second map",
+      "part-b",
+      bankPart.id,
+      { name: SENTINEL_NAME, label: SENTINEL_NAME }
+    );
+
+    const listed = await listEncryptedBank(db, ownerId);
+    expect(listed.parts).toHaveLength(1);
+    expect(listed.parts[0]?.id).toBe(bankPart.id);
+    expect(listed.parts[0]?.appearanceCount).toBe(2);
+    expect(listed.parts[0]?.mapIds.sort()).toEqual([first.id, second.id].sort());
+
+    const bankRows = await db.part.findMany({
+      where: { userId: ownerId, scope: "BANK" },
+    });
+    expect(bankRows).toHaveLength(1);
+
+    const nodes = await db.node.findMany({
+      where: { userId: ownerId, bankPartId: bankPart.id },
+    });
+    expect(nodes).toHaveLength(2);
+  });
+
+  it("does not create a second bank id when a linked Light import autosaves", () => {
+    const existing: DecryptedPartsBankEntry[] = [
+      {
+        ...samplePayload(),
+        partId: "canonical-bank-1",
+        appearanceCount: 1,
+        mapIds: ["map-1"],
+        updatedAt: "2026-12-22T00:00:00.000Z",
+      },
+    ];
+    const lightNode = stampBankPartIdOnNode(
+      {
+        id: "imported",
+        type: "part",
+        data: {
+          type: "partData",
+          name: SENTINEL_NAME,
+          label: SENTINEL_NAME,
+          partType: "manager",
+        },
+      },
+      "canonical-bank-1"
+    );
+    expect(resolveCanonicalBankId(lightNode, existing)).toBe("canonical-bank-1");
+    expect(
+      snapshotHasUnlinkedNamedParts({
+        title: "Second map",
+        nodes: [lightNode],
+        edges: [],
+        sidebarImpressions: {},
+      })
+    ).toBe(false);
+  });
+
+  it("links an unlinked named part by name and type without inventing a new id", () => {
+    const existing: DecryptedPartsBankEntry[] = [
+      {
+        ...samplePayload(),
+        partId: "canonical-bank-1",
+        appearanceCount: 1,
+        mapIds: ["map-1"],
+        updatedAt: "2026-12-22T00:00:00.000Z",
+      },
+    ];
+    const unlinked = {
+      id: "legacy-part",
+      type: "part",
+      data: {
+        type: "partData",
+        name: SENTINEL_NAME,
+        label: SENTINEL_NAME,
+        partType: "manager",
+      },
+    };
+    expect(resolveCanonicalBankId(unlinked, existing)).toBe("canonical-bank-1");
+    expect(
+      snapshotHasUnlinkedNamedParts({
+        title: "Legacy map",
+        nodes: [unlinked],
+        edges: [],
+        sidebarImpressions: {},
+      })
+    ).toBe(true);
+    const linked = stampBankPartIdOnNode(unlinked, "canonical-bank-1");
+    expect(resolveCanonicalBankId(linked, existing)).toBe("canonical-bank-1");
+    expect(
+      snapshotHasUnlinkedNamedParts({
+        title: "Legacy map",
+        nodes: [linked],
+        edges: [],
+        sidebarImpressions: {},
+      })
+    ).toBe(false);
+  });
+
+  it("does not let a Light-imported empty profile overwrite stored living fields", async () => {
+    const { dek } = await ownerBankDek();
+    const created = await createEncryptedBankPart(
+      db,
+      ownerId,
+      await encryptPayload(samplePayload(), dek)
+    );
+    const light = lightImportPart(samplePayload(), created.id);
+    const merged = mergeBankPayload(
+      extractPartsBankPayload({
+        id: "light-copy",
+        type: "part",
+        partId: created.id,
+        data: light,
+      }),
+      samplePayload()
+    );
+    expect(livingProfileIsEmpty(merged)).toBe(false);
+    expect(merged.scratchpad).toBe(SENTINEL_SCRATCHPAD);
+    expect(merged.insights).toEqual(["stay curious"]);
+    expect(merged.needs).toEqual([SENTINEL_NEED]);
+    expect(merged.fears).toEqual([SENTINEL_FEAR]);
+
+    await updateEncryptedBankPart(
+      db,
+      ownerId,
+      created.id,
+      await encryptPayload(merged, dek)
+    );
+    const stored = await getEncryptedBankPart(db, ownerId, created.id);
+    const decrypted = await decryptPayload<PartsBankPayload>(
+      {
+        ciphertext: stored.ciphertext!,
+        iv: stored.iv!,
+        keyVersion: stored.keyVersion ?? 1,
+        schemaVersion: 1,
+      },
+      dek
+    );
+    expect(decrypted.scratchpad).toBe(SENTINEL_SCRATCHPAD);
+    expect(decrypted.insights).toEqual(["stay curious"]);
+    expect(JSON.stringify(decrypted.Emotions)).toContain(SENTINEL_IMPRESSION);
+  });
+});
+
+describe("Parts Bank usage count and sorting", () => {
+  const entries: DecryptedPartsBankEntry[] = [
+    {
+      v: 1,
+      name: "zeta",
+      partId: "z",
+      appearanceCount: 1,
+      mapIds: ["map-z"],
+      updatedAt: "2026-12-20T00:00:00.000Z",
+    },
+    {
+      v: 1,
+      name: "Alpha",
+      partId: "a",
+      appearanceCount: 3,
+      mapIds: ["map-a", "map-b", "map-c"],
+      updatedAt: "2026-12-21T00:00:00.000Z",
+    },
+    {
+      v: 1,
+      name: "beta",
+      partId: "b",
+      appearanceCount: 3,
+      mapIds: ["map-d", "map-e", "map-f"],
+      updatedAt: "2026-12-22T00:00:00.000Z",
+    },
+  ];
+
+  it("sorts Recent by updatedAt descending", () => {
+    expect(filterAndSortPartsBank(entries, "", "recent").map((e) => e.partId)).toEqual([
+      "b",
+      "a",
+      "z",
+    ]);
+  });
+
+  it("sorts Most used by map count, then updatedAt", () => {
+    expect(
+      filterAndSortPartsBank(entries, "", "most-used").map((e) => e.partId)
+    ).toEqual(["b", "a", "z"]);
+  });
+
+  it("sorts A–Z by decrypted name, case-insensitive", () => {
+    expect(filterAndSortPartsBank(entries, "", "az").map((e) => e.partId)).toEqual([
+      "a",
+      "b",
+      "z",
+    ]);
+  });
+
+  it("composes search with sort", () => {
+    expect(
+      filterAndSortPartsBank(entries, "a", "az").map((e) => e.partId)
+    ).toEqual(["a", "b", "z"]);
+    expect(
+      filterAndSortPartsBank(entries, "alp", "recent").map((e) => e.partId)
+    ).toEqual(["a"]);
   });
 });

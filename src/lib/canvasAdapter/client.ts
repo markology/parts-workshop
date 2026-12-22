@@ -27,6 +27,11 @@ import type {
   EncryptedCanvasWrite,
 } from "./types";
 import { syncSnapshotPartsToBank } from "@/lib/partsBank/client";
+import {
+  snapshotBankLinksChanged,
+  snapshotHasUnlinkedNamedParts,
+  stampBankPartIdOnNode,
+} from "@/lib/partsBank/canonical";
 
 export class VaultLockedError extends Error {
   constructor() {
@@ -136,8 +141,8 @@ export async function decryptEncryptedCanvas(
   );
 
   const nodes = await Promise.all(
-    record.nodes.map((node) =>
-      decryptCanvasNode(
+    record.nodes.map(async (node) => {
+      const decrypted = await decryptCanvasNode(
         {
           ciphertext: node.ciphertext,
           iv: node.iv,
@@ -145,8 +150,9 @@ export async function decryptEncryptedCanvas(
           schemaVersion: 1,
         },
         dek
-      )
-    )
+      );
+      return stampBankPartIdOnNode(decrypted, node.bankPartId);
+    })
   );
 
   const edges = await Promise.all(
@@ -206,6 +212,22 @@ export async function loadCanvasMap(mapId: string): Promise<
   if (encrypted.legacyPlaintext && !encrypted.ciphertext) {
     snapshot = normalizeCanvasSnapshot(encrypted.legacyPlaintext);
     await saveCanvasMap(mapId, snapshot, null);
+  } else if (snapshotHasUnlinkedNamedParts(snapshot)) {
+    try {
+      const linked = await syncSnapshotPartsToBank(snapshot);
+      if (snapshotBankLinksChanged(snapshot, linked)) {
+        const saved = await saveCanvasMap(
+          mapId,
+          linked,
+          encrypted.wrappedMapKey
+        );
+        snapshot = saved;
+      } else {
+        snapshot = linked;
+      }
+    } catch {
+      // Keep the decrypted map usable if bank linking is unavailable.
+    }
   }
 
   rememberMapTitle(encrypted.id, snapshot.title);

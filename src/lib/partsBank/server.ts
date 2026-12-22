@@ -84,6 +84,7 @@ export async function listEncryptedBank(
         keyVersion: part.keyVersion ?? 1,
         schemaVersion: part.schemaVersion,
         appearanceCount: part.appearanceCount,
+        mapIds: part.mapIds,
         updatedAt: part.updatedAt.toISOString(),
       })),
   };

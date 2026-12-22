@@ -140,6 +140,7 @@ export type BankPartRecord = {
   schemaVersion: number;
   updatedAt: Date;
   appearanceCount: number;
+  mapIds: string[];
 };
 
 async function requireOwnedBankPart(
@@ -196,10 +197,14 @@ export async function listBankParts(
     mapsByPart.set(node.bankPartId, set);
   }
 
-  return rows.map((row) => ({
-    ...row,
-    appearanceCount: mapsByPart.get(row.id)?.size ?? 0,
-  }));
+  return rows.map((row) => {
+    const mapIds = [...(mapsByPart.get(row.id) ?? [])];
+    return {
+      ...row,
+      appearanceCount: mapIds.length,
+      mapIds,
+    };
+  });
 }
 
 export async function getBankPart(

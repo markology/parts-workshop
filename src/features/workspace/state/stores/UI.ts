@@ -11,6 +11,7 @@ type UIState = {
   showPartDetailImpressionInput: boolean;
   shouldCollapseSidebar: boolean;
   shouldAutoEditPart: boolean;
+  showPartsBankDrawer: boolean;
   impressionModalTargetPartId?: string; // If set, modal adds to this part instead of sidebar
   impressionModalType?: string; // The impression type to default to
   setIsEditing: (show: boolean) => void;
@@ -22,6 +23,7 @@ type UIState = {
   setShowPartDetailImpressionInput: (show: boolean) => void;
   setShouldCollapseSidebar: (should: boolean) => void;
   setShouldAutoEditPart: (should: boolean) => void;
+  setShowPartsBankDrawer: (show: boolean) => void;
   setImpressionModalTarget: (partId: string | undefined, type?: string) => void;
 };
 
@@ -35,6 +37,7 @@ export const useUIStore = create<UIState>((set) => ({
   selectedPartId: undefined,
   shouldCollapseSidebar: false,
   shouldAutoEditPart: false,
+  showPartsBankDrawer: false,
   impressionModalTargetPartId: undefined,
   impressionModalType: undefined,
   setShowPartModal: (show) => set({ showPartModal: show }),
@@ -52,5 +55,6 @@ export const useUIStore = create<UIState>((set) => ({
   setSelectedPartId: (id) => set({ selectedPartId: id }),
   setShouldCollapseSidebar: (should) => set({ shouldCollapseSidebar: should }),
   setShouldAutoEditPart: (should) => set({ shouldAutoEditPart: should }),
+  setShowPartsBankDrawer: (show) => set({ showPartsBankDrawer: show }),
   setImpressionModalTarget: (partId, type) => set({ impressionModalTargetPartId: partId, impressionModalType: type }),
 }));

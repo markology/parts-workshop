@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Archive, Search, Trash2, X } from "lucide-react";
+import { Search, Trash2, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { useFlowNodesContext } from "@/features/workspace/state/FlowNodesContext";
 import { useUIStore } from "@/features/workspace/state/stores/UI";
@@ -9,12 +9,14 @@ import { useWorkingStore } from "@/features/workspace/state/stores/useWorkingSto
 import { useIsMobile } from "@/hooks/useIsMobile";
 import {
   deletePartsBankEntry,
+  filterAndSortPartsBank,
   importModeSummary,
   importPartFromBank,
   listPartsBank,
-  saveCanvasNodeToBank,
+  PARTS_BANK_SORT_OPTIONS,
   type DecryptedPartsBankEntry,
   type PartsBankImportMode,
+  type PartsBankSort,
 } from "@/lib/partsBank";
 import type { PartNode, PartNodeData, WorkshopNode } from "@/features/workspace/types/Nodes";
 import { saveCanvasMap } from "@/lib/canvasAdapter/client";
@@ -51,11 +53,11 @@ export default function PartsBankDrawer() {
   const { isDark } = useThemeContext();
   const { createNode, setNodes } = useFlowNodesContext();
   const setSelectedPartId = useUIStore((s) => s.setSelectedPartId);
-  const mapId = useWorkingStore((s) => s.mapId);
-  const nodes = useWorkingStore((s) => s.nodes);
+  const open = useUIStore((s) => s.showPartsBankDrawer);
+  const setOpen = useUIStore((s) => s.setShowPartsBankDrawer);
 
-  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<PartsBankSort>("recent");
   const [loading, setLoading] = useState(false);
   const [entries, setEntries] = useState<DecryptedPartsBankEntry[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -80,14 +82,10 @@ export default function PartsBankDrawer() {
     }
   }, [open, refresh]);
 
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return entries;
-    return entries.filter((entry) => {
-      const haystack = `${entry.name} ${entry.label ?? ""} ${partTypeLabel(entry)}`.toLowerCase();
-      return haystack.includes(needle);
-    });
-  }, [entries, query]);
+  const visible = useMemo(
+    () => filterAndSortPartsBank(entries, query, sort),
+    [entries, query, sort]
+  );
 
   const persistMap = async (nodesToSave?: WorkshopNode[]) => {
     const state = useWorkingStore.getState();
@@ -101,43 +99,6 @@ export default function PartsBankDrawer() {
     });
     if (Array.isArray(saved.nodes)) {
       useWorkingStore.getState().setState({ nodes: saved.nodes as never });
-    }
-  };
-
-  const handleSaveMapParts = async () => {
-    setBusyId("save-map");
-    try {
-      const partNodes = nodes.filter((node) => node.type === "part");
-      let savedCount = 0;
-      let nextNodes = [...nodes];
-      for (const node of partNodes) {
-        const partId = await saveCanvasNodeToBank(node as never);
-        if (!partId) continue;
-        savedCount += 1;
-        nextNodes = nextNodes.map((item) =>
-          item.id === node.id
-            ? ({
-                ...item,
-                partId,
-                data: { ...item.data, partId },
-              } as WorkshopNode)
-            : item
-        );
-      }
-      setNodes(nextNodes);
-      await persistMap(nextNodes);
-      await refresh();
-      toast.success(
-        savedCount === 0
-          ? "Name a part before saving it to the Parts Bank."
-          : `Saved ${savedCount} part${savedCount === 1 ? "" : "s"} to the Parts Bank.`
-      );
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Could not save to Parts Bank"
-      );
-    } finally {
-      setBusyId(null);
     }
   };
 
@@ -197,163 +158,160 @@ export default function PartsBankDrawer() {
     }
   };
 
+  if (!open) return null;
+
   return (
-    <>
+    <div className="fixed inset-0 z-[95]" data-parts-bank-drawer>
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        className="absolute z-[52] flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium shadow-sm bg-[var(--theme-component)] text-[var(--theme-button-text)] hover:bg-[var(--theme-component-hover)]"
+        className="absolute inset-0 bg-black/40"
+        aria-label="Close Parts Bank"
+        onClick={() => setOpen(false)}
+      />
+      <aside
+        className="absolute top-0 right-0 h-full flex flex-col shadow-2xl bg-[var(--theme-modal)] text-[var(--theme-text-primary)]"
         style={{
-          left: isMobile ? 16 : 16,
-          bottom: isMobile ? 16 : 20,
+          width: isMobile ? "100%" : 400,
+          maxWidth: "100%",
+          animation: "partsBankSlideIn 200ms ease-out",
         }}
-        aria-label="Open Parts Bank"
       >
-        <Archive className="w-4 h-4" />
-        Parts Bank
-      </button>
-
-      {open && (
-        <div className="fixed inset-0 z-[95]">
+        <div className="flex items-start justify-between gap-3 px-4 pt-4 pb-3 border-b border-[var(--theme-border)]">
+          <div>
+            <h2 className="text-lg font-semibold">Parts Bank</h2>
+            <p className="text-xs mt-1 text-[var(--theme-text-secondary)]">
+              Named parts autosave here. Light import brings identity only.
+              Full import also brings impressions and notes.
+            </p>
+          </div>
           <button
             type="button"
-            className="absolute inset-0 bg-black/40"
-            aria-label="Close Parts Bank"
             onClick={() => setOpen(false)}
-          />
-          <aside
-            className="absolute top-0 right-0 h-full flex flex-col shadow-2xl bg-[var(--theme-modal)] text-[var(--theme-text-primary)]"
-            style={{
-              width: isMobile ? "100%" : 400,
-              maxWidth: "100%",
-              animation: "partsBankSlideIn 200ms ease-out",
-            }}
+            className="rounded-full p-2 hover:bg-[var(--theme-component-hover)]"
+            aria-label="Close Parts Bank drawer"
           >
-            <div className="flex items-start justify-between gap-3 px-4 pt-4 pb-3 border-b border-[var(--theme-border)]">
-              <div>
-                <h2 className="text-lg font-semibold">Parts Bank</h2>
-                <p className="text-xs mt-1 text-[var(--theme-text-secondary)]">
-                  Reuse a part on this map. Light import brings identity only.
-                  Full import also brings impressions and notes.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="rounded-full p-2 hover:bg-[var(--theme-component-hover)]"
-                aria-label="Close Parts Bank drawer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="px-4 py-3 flex flex-col gap-3">
-              <label className="relative block">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--theme-text-secondary)]" />
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search by name or type"
-                  className="w-full rounded-full pl-9 pr-3 py-2 text-sm bg-[var(--theme-component)] text-[var(--theme-text-primary)] outline-none"
-                />
-              </label>
-              <button
-                type="button"
-                onClick={() => void handleSaveMapParts()}
-                disabled={busyId === "save-map" || !mapId}
-                className="rounded-full px-3 py-2 text-sm font-medium bg-[var(--theme-component)] hover:bg-[var(--theme-component-hover)] disabled:opacity-60"
-              >
-                {busyId === "save-map"
-                  ? "Saving…"
-                  : "Save this map’s named parts"}
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto px-4 pb-6 flex flex-col gap-3">
-              {loading && (
-                <p className="text-sm text-[var(--theme-text-secondary)]">
-                  Decrypting saved parts…
-                </p>
-              )}
-              {!loading && filtered.length === 0 && (
-                <p className="text-sm text-[var(--theme-text-secondary)]">
-                  No saved parts yet. Name a part on a map, then save it here.
-                </p>
-              )}
-              {filtered.map((entry) => (
-                <article
-                  key={entry.partId}
-                  className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-elevated)] p-3 flex flex-col gap-3"
-                >
-                  <div className="flex items-center gap-3">
-                    {entry.image ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={entry.image}
-                        alt=""
-                        className="w-12 h-12 rounded-full object-cover"
-                      />
-                    ) : (
-                      <div
-                        className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-semibold"
-                        style={{
-                          background: isDark ? "#334155" : "#e2e8f0",
-                        }}
-                      >
-                        {(entry.name || "?").slice(0, 1).toUpperCase()}
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <h3 className="font-semibold truncate">{entry.name}</h3>
-                      <p className="text-xs text-[var(--theme-text-secondary)] truncate">
-                        {partTypeLabel(entry)} ·{" "}
-                        {entry.appearanceCount === 1
-                          ? "1 map"
-                          : `${entry.appearanceCount} maps`}
-                      </p>
-                      <p className="text-xs text-[var(--theme-text-secondary)] truncate">
-                        {storedSummary(entry)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(entry)}
-                      disabled={busyId === `delete-${entry.partId}`}
-                      className="rounded-full p-2 hover:bg-[var(--theme-component-hover)]"
-                      aria-label={`Delete ${entry.name} from Parts Bank`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <p className="text-[11px] leading-snug text-[var(--theme-text-secondary)]">
-                    Light import keeps name, type, and image. Full import also
-                    brings impressions, needs, fears, insights, and scratchpad.
-                  </p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleImport(entry, "light")}
-                      disabled={busyId === `${entry.partId}-light`}
-                      className="rounded-full px-3 py-2 text-sm font-medium bg-[var(--theme-component)] hover:bg-[var(--theme-component-hover)]"
-                    >
-                      Light import
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleImport(entry, "full")}
-                      disabled={busyId === `${entry.partId}-full`}
-                      className="rounded-full px-3 py-2 text-sm font-medium bg-[var(--theme-button)] text-[var(--theme-button-text)]"
-                    >
-                      Full import
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </aside>
+            <X className="w-5 h-5" />
+          </button>
         </div>
-      )}
-    </>
+
+        <div className="px-4 py-3 flex flex-col gap-3">
+          <label className="relative block">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--theme-text-secondary)]" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search by name or type"
+              className="w-full rounded-full pl-9 pr-3 py-2 text-sm bg-[var(--theme-component)] text-[var(--theme-text-primary)] outline-none"
+            />
+          </label>
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label="Sort Parts Bank"
+          >
+            {PARTS_BANK_SORT_OPTIONS.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => setSort(option.id)}
+                aria-pressed={sort === option.id}
+                className={`rounded-full px-3 py-1.5 text-xs font-medium ${
+                  sort === option.id
+                    ? "bg-[var(--theme-button)] text-[var(--theme-button-text)]"
+                    : "bg-[var(--theme-component)] hover:bg-[var(--theme-component-hover)]"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 pb-6 flex flex-col gap-3">
+          {loading && (
+            <p className="text-sm text-[var(--theme-text-secondary)]">
+              Decrypting saved parts…
+            </p>
+          )}
+          {!loading && visible.length === 0 && (
+            <p className="text-sm text-[var(--theme-text-secondary)]">
+              No saved parts yet. Name a part on a map and it will appear here
+              after the map autosaves.
+            </p>
+          )}
+          {visible.map((entry) => (
+            <article
+              key={entry.partId}
+              className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-elevated)] p-3 flex flex-col gap-3"
+              data-parts-bank-entry={entry.name}
+            >
+              <div className="flex items-center gap-3">
+                {entry.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={entry.image}
+                    alt=""
+                    className="w-12 h-12 rounded-full object-cover"
+                  />
+                ) : (
+                  <div
+                    className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-semibold"
+                    style={{
+                      background: isDark ? "#334155" : "#e2e8f0",
+                    }}
+                  >
+                    {(entry.name || "?").slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-semibold truncate">{entry.name}</h3>
+                  <p className="text-xs text-[var(--theme-text-secondary)] truncate">
+                    {partTypeLabel(entry)} ·{" "}
+                    {entry.appearanceCount === 1
+                      ? "1 map"
+                      : `${entry.appearanceCount} maps`}
+                  </p>
+                  <p className="text-xs text-[var(--theme-text-secondary)] truncate">
+                    {storedSummary(entry)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleDelete(entry)}
+                  disabled={busyId === `delete-${entry.partId}`}
+                  className="rounded-full p-2 hover:bg-[var(--theme-component-hover)]"
+                  aria-label={`Delete ${entry.name} from Parts Bank`}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-[11px] leading-snug text-[var(--theme-text-secondary)]">
+                Light import keeps name, type, and image. Full import also
+                brings impressions, needs, fears, insights, and scratchpad.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleImport(entry, "light")}
+                  disabled={busyId === `${entry.partId}-light`}
+                  className="rounded-full px-3 py-2 text-sm font-medium bg-[var(--theme-component)] hover:bg-[var(--theme-component-hover)]"
+                >
+                  Light import
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleImport(entry, "full")}
+                  disabled={busyId === `${entry.partId}-full`}
+                  className="rounded-full px-3 py-2 text-sm font-medium bg-[var(--theme-button)] text-[var(--theme-button-text)]"
+                >
+                  Full import
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      </aside>
+    </div>
   );
 }
 
