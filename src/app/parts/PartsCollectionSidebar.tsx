@@ -23,9 +23,7 @@ type SharedProps = {
   onDelete: () => void;
 };
 
-type SidebarProps = SharedProps & {
-  onNewWorkspace: () => void;
-};
+type SidebarProps = SharedProps;
 
 export function PartsCollectionTopActions({
   entry,
@@ -54,7 +52,7 @@ export function PartsCollectionTopActions({
 
   return (
     <div
-      className="flex flex-col gap-2 px-3 pb-3 pt-3 max-[799px]:flex-row max-[799px]:items-center"
+      className="flex shrink-0 items-center gap-2"
       data-parts-collection-top-actions
     >
       <ToolTipWrapper message={pinLabel}>
@@ -77,7 +75,7 @@ export function PartsCollectionTopActions({
       <button
         type="button"
         onClick={() => router.push(`/parts/${entry.partId}/focus`)}
-        className="parts-focus-button flex w-full items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold text-white max-[799px]:flex-1"
+        className="parts-focus-button inline-flex items-center justify-center gap-2 rounded-full px-3 text-sm font-medium"
         data-parts-start-focus
       >
         <Play className="h-4 w-4 shrink-0" />
@@ -93,7 +91,6 @@ export default function PartsCollectionSidebar({
   busy,
   onRestore,
   onDelete,
-  onNewWorkspace,
 }: SidebarProps) {
   const router = useRouter();
   const [workspaces, setWorkspaces] = useState<WorkspaceRow[]>([]);
@@ -139,7 +136,7 @@ export default function PartsCollectionSidebar({
           type="button"
           disabled={busy}
           onClick={onRestore}
-          className="h-10 rounded-xl text-sm font-medium max-[799px]:min-h-[44px]"
+          className="h-10 rounded-xl text-sm font-medium"
           style={{
             border: "1px solid var(--theme-border)",
             color: "var(--theme-text-primary)",
@@ -152,7 +149,7 @@ export default function PartsCollectionSidebar({
           type="button"
           disabled={busy}
           onClick={onDelete}
-          className="h-10 rounded-xl text-sm font-medium text-rose-600 max-[799px]:min-h-[44px]"
+          className="h-10 rounded-xl text-sm font-medium text-rose-600"
           style={{ border: "1px solid var(--theme-border)" }}
           data-parts-delete={entry.partId}
         >
@@ -176,23 +173,12 @@ export default function PartsCollectionSidebar({
         <p className="text-sm text-rose-500">{loadError}</p>
       ) : null}
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="mb-1 flex shrink-0 items-center justify-between gap-2 px-1">
-          <p
-            className="min-w-0 text-xs font-semibold uppercase tracking-wide"
-            style={{ color: "var(--theme-text-muted)" }}
-          >
-            In these workspaces
-          </p>
-          <button
-            type="button"
-            onClick={onNewWorkspace}
-            className="shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold max-[799px]:min-h-[44px] max-[799px]:px-3"
-            style={{ color: "var(--theme-text-secondary)" }}
-            data-parts-new-workspace
-          >
-            New
-          </button>
-        </div>
+        <p
+          className="mb-1 shrink-0 px-1 text-xs font-semibold uppercase tracking-wide"
+          style={{ color: "var(--theme-text-muted)" }}
+        >
+          In these workspaces
+        </p>
         {!locked && !loadError ? (
           <div className="min-h-0 flex-1 overflow-y-auto" data-parts-workspace-list>
             {workspaces.map((workspace) => (

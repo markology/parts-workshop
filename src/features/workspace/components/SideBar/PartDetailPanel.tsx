@@ -875,7 +875,7 @@ const PartDetailPanel = ({
             {/* Table of Contents - Left Column */}
             {windowWidth >= 800 && (
               <div
-                className={`${collectionSidebar ? "w-[240px]" : "w-52"} flex-shrink-0 flex flex-col border-r ${collectionSidebar ? "min-h-0 overflow-hidden" : "overflow-visible"} bg-[var(--theme-part-detail-nav-bg)] border-r-[var(--theme-border)]`}
+                className={`${collectionSidebar ? "w-[220px]" : "w-52"} flex-shrink-0 flex flex-col border-r ${collectionSidebar ? "min-h-0 overflow-hidden" : "overflow-visible"} bg-[var(--theme-part-detail-nav-bg)] border-r-[var(--theme-border)]`}
               >
                 {/* Part Name Header */}
                 <div className="px-5 pt-5 pb-3 border-b bg-[var(--theme-card)] border-b-[var(--theme-border)]">
@@ -886,11 +886,6 @@ const PartDetailPanel = ({
                       "Untitled"}
                   </h2>
                 </div>
-                {collectionTopActions ? (
-                  <div className="shrink-0 border-b border-[var(--theme-border)]">
-                    {collectionTopActions}
-                  </div>
-                ) : null}
                 <nav className={`${collectionSidebar ? "shrink-0" : "min-h-0 flex-1"} overflow-y-auto px-5 py-5 space-y-2 overflow-x-visible`}>
                   <button
                     onClick={() => scrollToSection(infoRef, "info")}
@@ -969,7 +964,7 @@ const PartDetailPanel = ({
                   </button>
                 </nav>
                 {collectionSidebar ? (
-                  <div className="flex min-h-0 flex-1 flex-col border-t border-[var(--theme-border)]">
+                  <div className="mt-auto flex min-h-0 flex-1 flex-col border-t border-[var(--theme-border)]">
                     {collectionSidebar}
                   </div>
                 ) : null}
@@ -984,14 +979,11 @@ const PartDetailPanel = ({
                   : ""
               } pl-8 overflow-hidden max-h-[85vh] pr-[15px] pt-[20px] pb-[20px]`}
             >
-              {(collectionTopActions || collectionSidebar) &&
-              windowWidth > 0 &&
-              windowWidth < 800 ? (
+              {collectionSidebar && windowWidth > 0 && windowWidth < 800 ? (
                 <div
                   className="mb-3 mr-[15px] flex max-h-[42%] min-h-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--theme-border)]"
                   data-parts-phone-actions
                 >
-                  {collectionTopActions}
                   {collectionSidebar}
                 </div>
               ) : null}
@@ -1005,7 +997,7 @@ const PartDetailPanel = ({
               >
                 {/* Info Section */}
                 <div ref={infoRef} className="relative space-y-4 mb-12">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <div className="flex items-center justify-between">
                         <h3 className="text-[16px] font-semibold flex items-center gap-2 theme-light:text-slate-500 theme-dark:text-slate-400">
@@ -1083,6 +1075,7 @@ const PartDetailPanel = ({
                         <Trash2 className="w-4 h-4" />
                       </button>
                       )}
+                      {collectionTopActions}
                     </div>
                   </div>
 

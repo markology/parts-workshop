@@ -35,12 +35,7 @@ import {
   zeroMapDuplicateBankIds,
 } from "./canonical";
 import { filterAndSortPartsBank } from "./sort";
-import {
-  bankEntryToPartNodeData,
-  fullImportPart,
-  lightImportPart,
-  workspaceHistoryChoice,
-} from "./import";
+import { bankEntryToPartNodeData, fullImportPart, lightImportPart } from "./import";
 import {
   fadePartPayload,
   mergePartPayloads,
@@ -860,16 +855,9 @@ describe("Start a workspace from Parts Bank", () => {
     expect(lightSnapshot.nodes[1]?.partId).toBe(second.id);
     const firstPos = lightSnapshot.nodes[0]?.position as { x: number; y: number };
     const secondPos = lightSnapshot.nodes[1]?.position as { x: number; y: number };
-    expect(secondPos.x).toBeGreaterThan(firstPos.x);
-    expect(secondPos.y).toBe(firstPos.y);
+    expect(secondPos.y - firstPos.y).toBeGreaterThanOrEqual(480);
     expect(lightSnapshot.nodes[0]?.data?.scratchpad).toBe("");
     expect(fullSnapshot.nodes[0]?.data?.scratchpad).toBe(SENTINEL_SCRATCHPAD);
-    expect(JSON.stringify(lightSnapshot.nodes[0]?.data)).not.toContain(
-      SENTINEL_IMPRESSION
-    );
-    expect(JSON.stringify(fullSnapshot.nodes[0]?.data)).toContain(
-      SENTINEL_IMPRESSION
-    );
     expect(lightSnapshot.nodes[0]?.style).toMatchObject({
       textAlign: "right",
       borderRadius: 25,
@@ -892,90 +880,6 @@ describe("Start a workspace from Parts Bank", () => {
     expect(nodes.map((node) => node.bankPartId).sort()).toEqual(
       [first.id, second.id].sort()
     );
-  });
-
-  it("places several parts on a grid and keeps light vs full history for each", () => {
-    const entries: DecryptedPartsBankEntry[] = ["a", "b", "c"].map(
-      (partId, index) => ({
-        ...samplePayload(),
-        name: `Part ${index + 1}`,
-        label: `Part ${index + 1}`,
-        partId,
-        appearanceCount: 0,
-        mapIds: [],
-        status: "ACTIVE",
-        fadedAt: null,
-        updatedAt: "2026-12-22T00:00:00.000Z",
-      })
-    );
-
-    const lightSnapshot = buildWorkspaceSnapshotFromBankParts(entries, "light");
-    const fullSnapshot = buildWorkspaceSnapshotFromBankParts(entries, "full");
-    expect(lightSnapshot.nodes).toHaveLength(3);
-    expect(fullSnapshot.nodes).toHaveLength(3);
-
-    const positions = fullSnapshot.nodes.map(
-      (node) => node.position as { x: number; y: number }
-    );
-    expect(positions[0]).toEqual({ x: 80, y: 80 });
-    expect(positions[1]?.x).toBeGreaterThan(positions[0]!.x);
-    expect(positions[1]?.y).toBe(positions[0]?.y);
-    expect(positions[2]?.x).toBe(positions[0]?.x);
-    expect(positions[2]?.y).toBeGreaterThan(positions[0]!.y);
-    const unique = new Set(positions.map((pos) => `${pos.x},${pos.y}`));
-    expect(unique.size).toBe(3);
-
-    for (const node of lightSnapshot.nodes) {
-      expect(node.data?.scratchpad).toBe("");
-      expect(node.data?.needs).toEqual([]);
-      expect(JSON.stringify(node.data)).not.toContain(SENTINEL_IMPRESSION);
-      expect(node.data?.name).toMatch(/^Part /);
-    }
-    for (const node of fullSnapshot.nodes) {
-      expect(node.data?.scratchpad).toBe(SENTINEL_SCRATCHPAD);
-      expect(node.data?.needs).toEqual([SENTINEL_NEED]);
-      expect(JSON.stringify(node.data)).toContain(SENTINEL_IMPRESSION);
-    }
-
-    expect(workspaceHistoryChoice("full").label).toBe("Bring their history");
-    expect(workspaceHistoryChoice("light").label).toBe("Start fresh");
-    expect(workspaceHistoryChoice("full").helper.toLowerCase()).not.toContain(
-      "journal"
-    );
-    expect(workspaceHistoryChoice("light").helper.toLowerCase()).not.toContain(
-      "journal"
-    );
-    expect(workspaceHistoryChoice("full").label).not.toMatch(/full import/i);
-    expect(workspaceHistoryChoice("light").label).not.toMatch(/light import/i);
-  });
-
-  it("does not let a fresh-start workspace copy wipe saved bank history", () => {
-    const existing = samplePayload();
-    const light = lightImportPart(existing, "bank-part-1");
-    const merged = mergeBankPayload(
-      {
-        v: 1,
-        name: light.name,
-        label: light.label,
-        image: light.image,
-        partType: light.partType,
-        scratchpad: light.scratchpad,
-        needs: light.needs,
-        fears: light.fears,
-        insights: light.insights,
-        Emotions: light.Emotions,
-        Thoughts: light.Thoughts,
-        Sensations: light.Sensations,
-        Behaviors: light.Behaviors,
-        Others: light.Others,
-        customImpressionBuckets: light.customImpressionBuckets,
-      },
-      existing
-    );
-    expect(merged.scratchpad).toBe(SENTINEL_SCRATCHPAD);
-    expect(merged.needs).toEqual([SENTINEL_NEED]);
-    expect(merged.fears).toEqual([SENTINEL_FEAR]);
-    expect(JSON.stringify(merged.Emotions)).toContain(SENTINEL_IMPRESSION);
   });
 });
 

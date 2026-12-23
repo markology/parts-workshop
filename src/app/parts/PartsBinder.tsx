@@ -2,18 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import {
-  createWorkspaceFromBankParts,
   filterAndSortPartsBank,
   isActiveBankStatus,
   listPartsBank,
   PARTS_BANK_SORT_OPTIONS,
   PartsBankVaultLockedError,
-  workspaceHistoryChoice,
   type DecryptedPartsBankEntry,
-  type PartsBankImportMode,
   type PartsBankSort,
 } from "@/lib/partsBank";
 import PartsNodeGrid from "./PartsNodeGrid";
@@ -44,8 +40,6 @@ export default function PartsBinder({
   variant = "page",
   onClose,
 }: PartsBinderProps) {
-  const router = useRouter();
-  const canSelect = variant === "page";
   const [entries, setEntries] = useState<DecryptedPartsBankEntry[]>([]);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<PartsBankSort>("recent");
@@ -54,11 +48,6 @@ export default function PartsBinder({
   const [error, setError] = useState<string | null>(null);
   const [locked, setLocked] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [selecting, setSelecting] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [historyMode, setHistoryMode] = useState<PartsBankImportMode>("full");
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async (showLoading = false) => {
@@ -83,38 +72,6 @@ export default function PartsBinder({
     void refresh(true);
   }, [refresh]);
 
-  const beginSelecting = useCallback((partId?: string) => {
-    setSelecting(true);
-    setCreateError(null);
-    setHistoryMode("full");
-    if (partId) {
-      setSelectedIds((prev) => (prev.includes(partId) ? prev : [...prev, partId]));
-    }
-  }, []);
-
-  const cancelSelecting = useCallback(() => {
-    setSelecting(false);
-    setSelectedIds([]);
-    setCreateError(null);
-    setCreating(false);
-    setHistoryMode("full");
-  }, []);
-
-  useEffect(() => {
-    if (!canSelect) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("new") === "1") {
-      beginSelecting();
-      params.delete("new");
-      const next = params.toString();
-      window.history.replaceState(
-        null,
-        "",
-        next ? `${window.location.pathname}?${next}` : window.location.pathname
-      );
-    }
-  }, [beginSelecting, canSelect]);
-
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -123,15 +80,11 @@ export default function PartsBinder({
         if (!query.trim()) setQuery("");
         return;
       }
-      if (selecting) {
-        cancelSelecting();
-        return;
-      }
       if (variant === "overlay") onClose?.();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [cancelSelecting, onClose, query, searchOpen, selecting, variant]);
+  }, [onClose, query, searchOpen, variant]);
 
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus();
@@ -169,34 +122,6 @@ export default function PartsBinder({
     { id: "archived", label: "Archived" },
   ];
 
-  const historyCopy = workspaceHistoryChoice(historyMode);
-  const selectedCount = selectedIds.length;
-
-  const toggleSelected = (partId: string) => {
-    const entry = entries.find((item) => item.partId === partId);
-    if (!entry || !isActiveBankStatus(entry.status)) return;
-    setSelectedIds((prev) =>
-      prev.includes(partId)
-        ? prev.filter((id) => id !== partId)
-        : [...prev, partId]
-    );
-  };
-
-  const createWorkspace = async () => {
-    if (creating || selectedIds.length === 0) return;
-    setCreating(true);
-    setCreateError(null);
-    try {
-      const created = await createWorkspaceFromBankParts(selectedIds, historyMode);
-      router.push(`/workspace/${created.id}`);
-    } catch (err) {
-      setCreateError(
-        err instanceof Error ? err.message : "Could not create workspace"
-      );
-      setCreating(false);
-    }
-  };
-
   return (
     <section data-parts-binder>
       {variant === "overlay" ? (
@@ -222,10 +147,7 @@ export default function PartsBinder({
         Parts Collection
       </h1>
 
-      <div
-        className={`parts-collection-bar${selecting ? " is-selecting" : ""}`}
-        data-parts-collection-bar
-      >
+      <div className="parts-collection-bar" data-parts-collection-bar>
         <div
           className="parts-collection-filters"
           role="group"
@@ -312,106 +234,7 @@ export default function PartsBinder({
             </span>
           </label>
           <span className="sr-only">{sortLabel}</span>
-          {canSelect && !selecting ? (
-            <button
-              type="button"
-              onClick={() => beginSelecting()}
-              className="rounded-full px-3 py-1.5 text-sm font-medium"
-              style={{
-                background: "var(--parts-canvas-tab)",
-                color: "var(--parts-canvas-ink)",
-                border: "1px solid var(--parts-canvas-tab-border)",
-              }}
-              data-parts-new-workspace-start
-            >
-              New workspace
-            </button>
-          ) : null}
         </div>
-        {selecting ? (
-          <div className="parts-collection-select" data-parts-select-bar>
-            <p
-              className="text-sm font-medium"
-              style={{ color: "var(--parts-canvas-ink)" }}
-              data-parts-select-count
-            >
-              {selectedCount} selected
-            </p>
-            <div
-              className="parts-collection-history"
-              role="group"
-              aria-label="History for the new workspace"
-            >
-              {(["full", "light"] as const).map((mode) => {
-                const copy = workspaceHistoryChoice(mode);
-                const active = historyMode === mode;
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => setHistoryMode(mode)}
-                    aria-pressed={active}
-                    className="rounded-full px-3 py-1.5 text-sm"
-                    style={{
-                      background: active
-                        ? "var(--parts-canvas-tab)"
-                        : "transparent",
-                      color: active
-                        ? "var(--parts-canvas-ink)"
-                        : "var(--parts-canvas-muted)",
-                      border: "1px solid var(--parts-canvas-tab-border)",
-                    }}
-                    data-parts-history={mode}
-                  >
-                    {copy.label}
-                  </button>
-                );
-              })}
-            </div>
-            <p
-              className="parts-collection-history-helper text-xs"
-              style={{ color: "var(--parts-canvas-muted)" }}
-              data-parts-history-helper
-            >
-              {historyCopy.helper}
-            </p>
-            <div className="parts-collection-select-actions">
-              <button
-                type="button"
-                disabled={creating || selectedCount === 0}
-                onClick={() => void createWorkspace()}
-                className="rounded-full px-3 py-1.5 text-sm font-medium disabled:opacity-50"
-                style={{
-                  background: "var(--parts-canvas-ink)",
-                  color: "var(--parts-canvas-bar)",
-                }}
-                data-parts-create-workspace
-              >
-                {creating ? "Creating…" : "Create workspace"}
-              </button>
-              <button
-                type="button"
-                disabled={creating}
-                onClick={cancelSelecting}
-                className="rounded-full px-3 py-1.5 text-sm"
-                style={{ color: "var(--parts-canvas-muted)" }}
-                data-parts-select-cancel
-              >
-                Cancel
-              </button>
-            </div>
-            {createError ? (
-              <p
-                className="w-full text-sm"
-                style={{ color: "var(--parts-canvas-ink)" }}
-                data-parts-create-error
-                role="alert"
-              >
-                {createError}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
       </div>
 
       {loading && (
@@ -449,10 +272,6 @@ export default function PartsBinder({
           entries={visible}
           archived={filter === "archived"}
           onChanged={refresh}
-          selecting={selecting}
-          selectedIds={selectedIds}
-          onToggleSelect={toggleSelected}
-          onBeginWorkspaceSelect={canSelect ? beginSelecting : undefined}
         />
       )}
     </section>

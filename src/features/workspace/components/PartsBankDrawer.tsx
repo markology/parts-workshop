@@ -181,8 +181,8 @@ export default function PartsBankDrawer() {
           <div>
             <h2 className="text-lg font-semibold">Parts Bank</h2>
             <p className="text-xs mt-1 text-[var(--theme-text-secondary)]">
-              Named parts autosave here. Light import brings identity only.
-              Full import also brings impressions and notes.
+              Named parts autosave here. Without history brings identity only.
+              With history also brings impressions and notes.
             </p>
           </div>
           <button
@@ -287,7 +287,7 @@ export default function PartsBankDrawer() {
                 </button>
               </div>
               <p className="text-[11px] leading-snug text-[var(--theme-text-secondary)]">
-                Light import keeps name, type, and image. Full import also
+                Without history keeps name, type, image, age and gender. With history also
                 brings impressions, needs, fears, insights, and scratchpad.
               </p>
               <div className="grid grid-cols-2 gap-2">
@@ -297,7 +297,7 @@ export default function PartsBankDrawer() {
                   disabled={busyId === `${entry.partId}-light`}
                   className="rounded-full px-3 py-2 text-sm font-medium bg-[var(--theme-component)] hover:bg-[var(--theme-component-hover)]"
                 >
-                  Light import
+                  Without history
                 </button>
                 <button
                   type="button"
@@ -305,7 +305,7 @@ export default function PartsBankDrawer() {
                   disabled={busyId === `${entry.partId}-full`}
                   className="rounded-full px-3 py-2 text-sm font-medium bg-[var(--theme-button)] text-[var(--theme-button-text)]"
                 >
-                  Full import
+                  With history
                 </button>
               </div>
             </article>

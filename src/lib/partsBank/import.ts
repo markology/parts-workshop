@@ -132,24 +132,6 @@ export function bankEntryToPartNodeData(
 
 export function importModeSummary(mode: PartsBankImportMode): string {
   return mode === "full"
-    ? "Full import: identity, impressions, needs, fears, insights, and scratchpad carried in."
-    : "Light import: name, type, and image carried in. Impressions and notes start fresh on this map.";
-}
-
-/** User-facing history choice for creating a workspace from saved parts. */
-export function workspaceHistoryChoice(mode: PartsBankImportMode): {
-  label: string;
-  helper: string;
-} {
-  return mode === "full"
-    ? {
-        label: "Bring their history",
-        helper:
-          "Copies impressions, needs, fears, insights, and the scratchpad into the new workspace.",
-      }
-    : {
-        label: "Start fresh",
-        helper:
-          "Copies name, type, image, and similar identity fields. Impressions and notes start empty on this map.",
-      };
+    ? "With history: identity, impressions, needs, fears, insights, and scratchpad carried in."
+    : "Without history: name, type, image, age and gender carried in. Impressions and notes start empty on this map.";
 }
