@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import Modal from "@/components/Modal";
 import FeedbackForm from "@/components/FeedbackForm";
 import VaultUnlockGate from "@/components/VaultUnlockGate";
@@ -12,6 +13,7 @@ import "@xyflow/react/dist/style.css";
 export default function PartsBinderPage() {
   const showFeedbackModal = useUIStore((s) => s.showFeedbackModal);
   const setShowFeedbackModal = useUIStore((s) => s.setShowFeedbackModal);
+  const requestedPartId = useSearchParams()?.get("part") ?? null;
 
   useEffect(() => {
     const previous = document.body.style.background;
@@ -33,7 +35,7 @@ export default function PartsBinderPage() {
         }}
       >
         <div className="parts-collection mx-auto w-full max-w-6xl px-6">
-          <PartsBinder />
+          <PartsBinder requestedPartId={requestedPartId} />
         </div>
         <Modal
           show={showFeedbackModal}

@@ -37,6 +37,10 @@ import {
 import { filterAndSortPartsBank } from "./sort";
 import { bankEntryToPartNodeData, fullImportPart, lightImportPart } from "./import";
 import {
+  canvasNodeIdsLinkedToBankPart,
+  journalEntryBelongsToBankPart,
+} from "./journalNodes";
+import {
   fadePartPayload,
   mergePartPayloads,
   restorePartPayload,
@@ -269,6 +273,47 @@ describe("Light vs Full import", () => {
     expect(empty.image).toBeUndefined();
     expect(empty.scratchpad).toBe("");
     expect(empty.Emotions).toEqual([]);
+  });
+
+  it("maps a bank part to canvas node ids used by journal entries", () => {
+    const nodes = [
+      {
+        id: "canvas-critic",
+        type: "part",
+        partId: "bank-critic",
+        data: { partId: "bank-critic" },
+      },
+      {
+        id: "canvas-other",
+        type: "part",
+        data: { partId: "bank-other" },
+      },
+      { id: "canvas-tension", type: "tension", data: {} },
+    ];
+    expect(canvasNodeIdsLinkedToBankPart(nodes, "bank-critic")).toEqual([
+      "canvas-critic",
+    ]);
+    expect(
+      journalEntryBelongsToBankPart(
+        { nodeId: "canvas-critic", partId: null },
+        "bank-critic",
+        ["canvas-critic"]
+      )
+    ).toBe(true);
+    expect(
+      journalEntryBelongsToBankPart(
+        { nodeId: "bank-critic", partId: null },
+        "bank-critic",
+        ["canvas-critic"]
+      )
+    ).toBe(true);
+    expect(
+      journalEntryBelongsToBankPart(
+        { nodeId: "canvas-other", partId: null },
+        "bank-critic",
+        ["canvas-critic"]
+      )
+    ).toBe(false);
   });
 
   it("keeps pinned and moodTheme when a map autosave omits them", () => {

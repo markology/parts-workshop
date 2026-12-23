@@ -133,6 +133,48 @@ html.dark .parts-node-pin,
   pointer-events: none !important;
 }
 
+/* Workspace selection ring is a mouse-click outline on collection cards. */
+.parts-node-grid .part-node .ring-2 {
+  --tw-ring-shadow: 0 0 #0000;
+  box-shadow: none;
+}
+
+.parts-node-grid .journal-icon-button:focus {
+  outline: none;
+}
+
+.parts-node-grid .journal-icon-button:focus-visible {
+  outline: 2px solid #0ea5e9;
+  outline-offset: 2px;
+}
+
+.parts-pinned-card {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 25px;
+  outline: none;
+}
+
+.parts-pinned-card:focus {
+  outline: none;
+}
+
+.parts-pinned-card:focus-visible {
+  outline: 2px solid #0ea5e9;
+  outline-offset: 3px;
+  border-radius: 25px;
+}
+
+.dark .parts-pinned-card:focus-visible,
+.theme-dark .parts-pinned-card:focus-visible {
+  outline-color: #7dd3fc;
+}
+
+.parts-node-grid--pinned .journal-icon-button {
+  display: none;
+}
+
 .parts-node-scale-slot {
   width: 100%;
   overflow: visible;

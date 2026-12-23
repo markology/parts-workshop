@@ -28,7 +28,15 @@ import { ImpressionNode } from "@/features/workspace/types/Nodes";
 import { useThemeContext } from "@/state/context/ThemeContext";
 import { useTheme } from "@/features/workspace/hooks/useTheme";
 
-const PartNode = ({ data, partId }: { data: PartNodeData; partId: string }) => {
+const PartNode = ({
+  data,
+  partId,
+  hideJournal = false,
+}: {
+  data: PartNodeData;
+  partId: string;
+  hideJournal?: boolean;
+}) => {
   const {
     deleteEdges,
     deleteNode,
@@ -201,6 +209,7 @@ const PartNode = ({ data, partId }: { data: PartNodeData; partId: string }) => {
             <div className="space-y-3">
               <div className="flex items-center justify-between pl-3 pr-2">
                 <p className={`text-xs uppercase tracking-[0.28em] theme-light:text-slate-400 theme-dark:text-white self-end`}>Recent impressions</p>
+                {hideJournal ? null : (
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
@@ -222,6 +231,7 @@ const PartNode = ({ data, partId }: { data: PartNodeData; partId: string }) => {
                 >
                   <BookOpen className="text-[var(--theme-button-text)]" size={16} />
                 </button>
+                )}
               </div>
 
               <div className="relative min-h-[90px] p-3 flex flex-wrap gap-2 items-start content-start overflow-hidden">

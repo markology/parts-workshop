@@ -28,11 +28,15 @@ import { extractPlainText } from "./utils/journalPreview";
 
 interface JournalDrawerProps {
   targetNode?: WorkshopNode | null;
+  matchNodeIds?: string[];
+  readOnly?: boolean;
 }
 
-export default function JournalDrawer(
-  { targetNode: targetNodeProp }: JournalDrawerProps = {} as JournalDrawerProps
-) {
+export default function JournalDrawer({
+  targetNode: targetNodeProp,
+  matchNodeIds,
+  readOnly = false,
+}: JournalDrawerProps = {}) {
   const theme = useTheme();
 
   // Use the custom hook to manage all state and logic
@@ -93,12 +97,12 @@ export default function JournalDrawer(
     handleCloseWithoutSaving,
     handleCancelSaveModal,
     toggleSpeaker,
-  } = useJournalDrawer({ targetNodeProp });
+  } = useJournalDrawer({ targetNodeProp, matchNodeIds, readOnly });
 
   // ContextPanel and HistoryPanel are now separate components
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-[9999]">
+    <div className="pointer-events-none fixed inset-0 z-[9999] overflow-hidden">
       <DeleteConfirmModal
         show={confirmDeleteEntryId !== null}
         isDeleting={isDeletingEntry}
@@ -128,8 +132,9 @@ export default function JournalDrawer(
       />
 
       <aside
-        className={`absolute top-0 left-0 h-full w-full pointer-events-auto transition-transform duration-300 ease-in-out ${
-          isOpen ? "translate-x-0" : "-translate-x-full"
+        inert={!isOpen}
+        className={`absolute top-0 left-0 h-full w-full transition-transform duration-300 ease-in-out ${
+          isOpen ? "translate-x-0 pointer-events-auto" : "-translate-x-full pointer-events-none"
         }`}
       >
         {/* TEMPORARY DEBUG: Theme toggle - remove when done debugging */}
@@ -174,7 +179,7 @@ export default function JournalDrawer(
         </div> */}
         {/* END TEMPORARY DEBUG */}
         <div
-          className="flex h-full flex-col overflow-hidden shadow-2xl"
+          className={`flex h-full flex-col overflow-hidden ${isOpen ? "shadow-2xl" : ""}`}
           style={{ backgroundColor: theme.modal }}
         >
           {distractionFree ? (
@@ -201,6 +206,7 @@ export default function JournalDrawer(
                       })(),
                     }}
                   >
+                    {!readOnly && (
                     <button
                       type="button"
                       onClick={() => void handleSave()}
@@ -227,6 +233,7 @@ export default function JournalDrawer(
                       <Save size={14} />
                       {isSaving ? "Saving…" : "Save"}
                     </button>
+                    )}
 
                     <button
                       type="button"
@@ -325,6 +332,8 @@ export default function JournalDrawer(
                         {showLeftPanel ? "Hide Info" : "Info"}
                       </button>
 
+                      {!readOnly && (
+                      <>
                       <button
                         type="button"
                         onClick={() => void handleNewEntry()}
@@ -372,6 +381,8 @@ export default function JournalDrawer(
                         <Save size={14} />
                         {isSaving ? "Saving…" : "Save"}
                       </button>
+                      </>
+                      )}
 
                       <button
                         type="button"
@@ -428,7 +439,7 @@ export default function JournalDrawer(
             >
               {/* Container wrapper for centering */}
               <div
-                className={`relative flex items-start gap-6 w-full ${distractionFree ? "mx-auto h-full" : "h-full"}`}
+                className={`relative flex items-start gap-6 w-full ${distractionFree ? "mx-auto h-full" : "h-full flex-col lg:flex-row"}`}
                 style={{
                   maxWidth: (() => {
                     const isShowingJournalOptions =
@@ -437,21 +448,27 @@ export default function JournalDrawer(
 
                     if (distractionFree) {
                       return isShowingJournalOptions
-                        ? "700px"
+                        ? "min(700px, 100%)"
                         : journalMode === "textThread"
-                          ? "600px"
-                          : "56rem";
+                          ? "min(600px, 100%)"
+                          : "min(56rem, 100%)";
                     }
 
                     if (journalMode === "textThread") {
-                      return showLeftPanel ? "calc(600px + 19.5rem)" : "600px";
+                      return showLeftPanel
+                        ? "min(calc(600px + 19.5rem), 100%)"
+                        : "min(600px, 100%)";
                     }
 
                     if (isShowingJournalOptions) {
-                      return showLeftPanel ? "calc(700px + 19.5rem)" : "700px";
+                      return showLeftPanel
+                        ? "min(calc(700px + 19.5rem), 100%)"
+                        : "min(700px, 100%)";
                     }
 
-                    return showLeftPanel ? "calc(56rem + 19.5rem)" : "56rem";
+                    return showLeftPanel
+                      ? "min(calc(56rem + 19.5rem), 100%)"
+                      : "min(56rem, 100%)";
                   })(),
                   marginLeft: "auto",
                   marginRight: "auto",
@@ -581,12 +598,13 @@ export default function JournalDrawer(
                             journalMode={journalMode}
                             onSelectEntry={handleSelectEntry}
                             onDeleteEntry={handleDeleteEntry}
+                            allowDelete={!readOnly}
                           />
                         )}
                       </div>
                     </aside>
 
-                    <div className="block lg:hidden">
+                    <div className="block w-full lg:hidden">
                       <div className="mx-auto max-w-4xl rounded-2xl border shadow-sm border-[var(--theme-border)] bg-[var(--theme-card)]">
                         {/* Tab buttons for mobile */}
                         <div className="flex bg-[var(--theme-surface)]">
@@ -705,6 +723,7 @@ export default function JournalDrawer(
                               journalMode={journalMode}
                               onSelectEntry={handleSelectEntry}
                               onDeleteEntry={handleDeleteEntry}
+                              allowDelete={!readOnly}
                             />
                           )}
                         </div>
@@ -714,22 +733,18 @@ export default function JournalDrawer(
                 )}
                 {/* Main content area */}
                 <main
-                  className={`flex flex-col overflow-hidden flex-shrink-0 ${distractionFree ? "flex-1 gap-0" : "gap-6 transition-all duration-300 ease-in-out"} ${journalMode === "textThread" ? "shadow-sm" : ""}`}
+                  className={`flex min-w-0 w-full flex-col overflow-hidden lg:flex-shrink-0 ${distractionFree ? "flex-1 gap-0" : "gap-6 transition-all duration-300 ease-in-out"} ${journalMode === "textThread" ? "shadow-sm" : ""}`}
                   style={{
                     width: (() => {
                       const isShowingJournalOptions =
                         showJournalModeSelection ||
                         (journalMode === null && activeEntryId === null);
-                      if (journalMode === "textThread") return "600px";
-                      return isShowingJournalOptions ? "700px" : "56rem";
+                      if (journalMode === "textThread") return "min(600px, 100%)";
+                      return isShowingJournalOptions
+                        ? "min(700px, 100%)"
+                        : "min(56rem, 100%)";
                     })(),
-                    maxWidth: (() => {
-                      const isShowingJournalOptions =
-                        showJournalModeSelection ||
-                        (journalMode === null && activeEntryId === null);
-                      if (journalMode === "textThread") return "600px";
-                      return isShowingJournalOptions ? "700px" : "56rem";
-                    })(),
+                    maxWidth: "100%",
                     ...(distractionFree
                       ? {
                           height: "100%",
@@ -760,7 +775,26 @@ export default function JournalDrawer(
                     }}
                   >
                     {/* Mode Selection */}
-                    {showJournalModeSelection ||
+                    {readOnly && !matchNodeIds ? (
+                      <div
+                        className="flex h-full items-center justify-center px-8 text-center text-sm"
+                        style={{ color: theme.textMuted }}
+                      >
+                        Loading journal…
+                      </div>
+                    ) : readOnly &&
+                    matchNodeIds &&
+                    relevantEntries.length === 0 &&
+                    !isHistoryLoading ? (
+                      <div
+                        className="flex h-full items-center justify-center px-8 text-center text-sm"
+                        style={{ color: theme.textMuted }}
+                      >
+                        No journal entries for this part yet. Entries written on
+                        a map show up here. New entries stay attached to that
+                        map, so write them from the workspace.
+                      </div>
+                    ) : showJournalModeSelection ||
                     (journalMode === null && activeEntryId === null) ? (
                       <ModeSelection
                         isImpressionJournal={isImpressionJournal ?? false}
@@ -789,6 +823,7 @@ export default function JournalDrawer(
                         allPartNodes={allPartNodes}
                         nodeId={nodeId}
                         nodeType={nodeType}
+                        readOnly={readOnly}
                       />
                     ) : (
                       <JournalEditor
@@ -810,6 +845,7 @@ export default function JournalDrawer(
                         // activeSpeaker={activeSpeaker}
                         // onToggleSpeaker={toggleSpeaker}
                         nodeId={nodeId}
+                        readOnly={readOnly}
                       />
                     )}
                   </div>

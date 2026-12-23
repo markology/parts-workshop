@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { ReactFlowProvider } from "@xyflow/react";
 import { Pin } from "lucide-react";
 import PartNode from "@/features/workspace/components/Nodes/PartNode/PartNode";
 import PartDetailPanel from "@/features/workspace/components/SideBar/PartDetailPanel";
+import JournalDrawer from "@/features/workspace/components/Journal/JournalDrawer";
 import { FlowNodesProvider } from "@/features/workspace/state/FlowNodesContext";
 import { useJournalStore } from "@/features/workspace/state/stores/Journal";
 import { useUIStore } from "@/features/workspace/state/stores/UI";
@@ -17,6 +19,7 @@ import {
   restorePartsBankEntry,
   type DecryptedPartsBankEntry,
 } from "@/lib/partsBank";
+import { journalNodeIdsForBankPart } from "@/lib/partsBank/journalNodes";
 import { toast } from "react-hot-toast";
 import PartsCollectionSidebar from "./PartsCollectionSidebar";
 import "./partsNodes.css";
@@ -25,6 +28,8 @@ type Props = {
   entries: DecryptedPartsBankEntry[];
   archived: boolean;
   onChanged: () => Promise<void> | void;
+  /** Dashboard pinned list: no journal, no details, click opens the collection. */
+  pinnedList?: boolean;
 };
 
 function toWorkshopNodes(entries: DecryptedPartsBankEntry[]) {
@@ -39,11 +44,20 @@ function toWorkshopNodes(entries: DecryptedPartsBankEntry[]) {
   });
 }
 
-function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
+function PartsNodeGridInner({
+  entries,
+  archived,
+  onChanged,
+  pinnedList = false,
+}: Props) {
   const nodes = useMemo(() => toWorkshopNodes(entries), [entries]);
   const selectedPartId = useUIStore((s) => s.selectedPartId);
   const setSelectedPartId = useUIStore((s) => s.setSelectedPartId);
+  const journalTarget = useJournalStore((s) => s.journalTarget);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [journalIdsByPart, setJournalIdsByPart] = useState<
+    Record<string, string[]>
+  >({});
   const slotRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const gridRef = useRef<HTMLDivElement | null>(null);
   const flowKey = entries.map((entry) => entry.partId).join("|");
@@ -57,13 +71,14 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
   }, [nodes]);
 
   useEffect(() => {
+    if (pinnedList) return;
     if (
       selectedPartId &&
       !nodes.some((node) => node.id === selectedPartId)
     ) {
       setSelectedPartId(undefined);
     }
-  }, [nodes, selectedPartId, setSelectedPartId]);
+  }, [nodes, selectedPartId, setSelectedPartId, pinnedList]);
 
   useEffect(() => {
     return () => {
@@ -72,19 +87,29 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
         nodes: [],
         edges: [],
       });
-      useUIStore.getState().setSelectedPartId(undefined);
       useJournalStore.getState().closeJournal();
     };
   }, []);
 
   useEffect(() => {
-    return useJournalStore.subscribe((state) => {
-      if (state.journalTarget?.type !== "node") return;
-      const nodeId = state.journalTarget.nodeId;
-      useJournalStore.getState().closeJournal();
-      useUIStore.getState().setSelectedPartId(nodeId);
-    });
-  }, []);
+    if (pinnedList) return;
+    let cancelled = false;
+    void (async () => {
+      const next: Record<string, string[]> = {};
+      await Promise.all(
+        entries.map(async (entry) => {
+          next[entry.partId] = await journalNodeIdsForBankPart(
+            entry.partId,
+            entry.mapIds
+          );
+        })
+      );
+      if (!cancelled) setJournalIdsByPart(next);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [entries, pinnedList]);
 
   useEffect(() => {
     const fitSlots = () => {
@@ -146,12 +171,18 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
   };
 
   const selectedEntry = entries.find((entry) => entry.partId === selectedPartId);
+  const openJournalPartId =
+    journalTarget?.type === "node" ? journalTarget.nodeId : undefined;
+  const matchNodeIds =
+    openJournalPartId && openJournalPartId in journalIdsByPart
+      ? journalIdsByPart[openJournalPartId]
+      : undefined;
 
   return (
     <FlowNodesProvider key={flowKey}>
       <div
         ref={gridRef}
-        className="parts-node-grid"
+        className={`parts-node-grid${pinnedList ? " parts-node-grid--pinned" : ""}`}
         data-parts-node-grid
         onContextMenu={(event) => {
           event.preventDefault();
@@ -162,8 +193,8 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
             entry,
             entry.partId
           ) as PartNodeData;
-          return (
-            <div key={entry.partId} className="parts-node-cell" data-parts-node={entry.partId}>
+          const card = (
+            <>
               {entry.pinned && isActiveBankStatus(entry.status) ? (
                 <span className="parts-node-pin" aria-hidden="true" data-parts-pin-mark>
                   <Pin className="h-4 w-4" />
@@ -179,7 +210,11 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
                   <div className="parts-node-shadow">
                     {/* Workspace part nodes carry textAlign: right on the React Flow wrapper. */}
                     <div className="parts-node-workspace-align">
-                      <PartNode partId={entry.partId} data={data} />
+                      <PartNode
+                        partId={entry.partId}
+                        data={data}
+                        hideJournal={pinnedList}
+                      />
                     </div>
                   </div>
                 </div>
@@ -215,13 +250,33 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
                   </button>
                 </div>
               )}
+            </>
+          );
+          return (
+            <div key={entry.partId} className="parts-node-cell" data-parts-node={entry.partId}>
+              {pinnedList ? (
+                <Link
+                  href={`/parts?part=${encodeURIComponent(entry.partId)}`}
+                  className="parts-pinned-card"
+                  data-pinned-part={entry.partId}
+                  aria-label={`Open ${entry.name || entry.label || "part"} in Parts Collection`}
+                  onClick={() => {
+                    useUIStore.getState().setSelectedPartId(undefined);
+                  }}
+                >
+                  {card}
+                </Link>
+              ) : (
+                card
+              )}
             </div>
           );
         })}
       </div>
-      {selectedPartId && selectedEntry ? (
+      {!pinnedList && selectedPartId && selectedEntry ? (
         <PartDetailPanel
           readOnly
+          collectionJournalNodeIds={journalIdsByPart[selectedEntry.partId]}
           collectionSidebar={
             <PartsCollectionSidebar
               entry={selectedEntry}
@@ -233,6 +288,9 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
             />
           }
         />
+      ) : null}
+      {!pinnedList ? (
+        <JournalDrawer readOnly matchNodeIds={matchNodeIds} />
       ) : null}
     </FlowNodesProvider>
   );

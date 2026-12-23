@@ -54,7 +54,7 @@ export default function DashboardStartWorkspace({
       )
       .catch((error) => {
         toast.error(
-          error instanceof Error ? error.message : "Could not load Parts Binder"
+          error instanceof Error ? error.message : "Could not load Parts Collection"
         );
       })
       .finally(() => setLoading(false));

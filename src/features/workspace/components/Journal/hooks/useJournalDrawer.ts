@@ -19,9 +19,17 @@ import { getJournalModeFromType } from "@/features/workspace/utils/journalType";
 
 interface UseJournalDrawerProps {
   targetNodeProp?: WorkshopNode | null;
+  /** Extra canvas node ids whose entries belong to the open bank part. */
+  matchNodeIds?: string[];
+  /** Collection journal: show existing entries, do not create or edit. */
+  readOnly?: boolean;
 }
 
-export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
+export function useJournalDrawer({
+  targetNodeProp,
+  matchNodeIds,
+  readOnly = false,
+}: UseJournalDrawerProps) {
   const queryClient = useQueryClient();
 
   // Store state
@@ -81,9 +89,14 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     // Only auto-hide on very small screens, but allow user to toggle
-    if (window.innerWidth < 768) {
-      setShowLeftPanel(false);
-    }
+    const hideOnNarrowScreen = () => {
+      if (window.innerWidth < 768) {
+        setShowLeftPanel(false);
+      }
+    };
+    hideOnNarrowScreen();
+    window.addEventListener("resize", hideOnNarrowScreen);
+    return () => window.removeEventListener("resize", hideOnNarrowScreen);
   }, []);
 
   const nodeId =
@@ -102,13 +115,19 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     return nodeId ? (nodes.find((node) => node.id === nodeId) ?? null) : null;
   }, [targetNodeProp, nodeId, nodes]);
 
-  const relevantEntries = useMemo(
-    () =>
-      (journalTarget?.type === "node"
-        ? allEntries.filter((entry) => entry.nodeId === nodeId)
-        : allEntries.filter((entry) => !entry.nodeId)) ?? [],
-    [allEntries, journalTarget, nodeId]
-  );
+  const relevantEntries = useMemo(() => {
+    if (journalTarget?.type !== "node") {
+      return allEntries.filter((entry) => !entry.nodeId);
+    }
+    if (matchNodeIds) {
+      const ids = new Set(matchNodeIds);
+      if (nodeId) ids.add(nodeId);
+      return allEntries.filter(
+        (entry) => typeof entry.nodeId === "string" && ids.has(entry.nodeId)
+      );
+    }
+    return allEntries.filter((entry) => entry.nodeId === nodeId);
+  }, [allEntries, journalTarget, matchNodeIds, nodeId]);
 
   // Get all part nodes
   const allPartNodes = useMemo(() => {
@@ -264,6 +283,12 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       return;
     }
 
+    // Collection journal is view-only: never start a new entry from here.
+    if (readOnly) {
+      if (showJournalModeSelection) setShowJournalModeSelection(false);
+      return;
+    }
+
     // If no mode is set and no entry is loaded, show mode selection
     if (journalMode === null && activeEntryId === null) {
       setShowJournalModeSelection(true);
@@ -276,10 +301,48 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     isStartingNewEntry,
     hasUnsavedChanges,
     isImpressionJournal,
+    readOnly,
+    showJournalModeSelection,
+  ]);
+
+  // In the collection, open the latest matching entry instead of a blank editor.
+  useEffect(() => {
+    if (!readOnly || !isOpen || !journalTarget) return;
+    if (activeEntryId !== null) return;
+    const latest = relevantEntries[0];
+    if (!latest) {
+      setShowJournalModeSelection(false);
+      return;
+    }
+    const contentJson = latest.contentJson
+      ? typeof latest.contentJson === "string"
+        ? latest.contentJson
+        : JSON.stringify(latest.contentJson)
+      : null;
+    const detectedMode = getJournalModeFromType(latest.journalType, {
+      isImpression: isImpressionJournal,
+    });
+    setJournalMode(detectedMode);
+    setShowJournalModeSelection(false);
+    loadEntry({
+      entryId: latest.id,
+      contentJson,
+      contentText: latest.contentText || "",
+      speakers: Array.isArray(latest.speakers) ? latest.speakers : [],
+    });
+  }, [
+    readOnly,
+    isOpen,
+    journalTarget,
+    activeEntryId,
+    relevantEntries,
+    isImpressionJournal,
+    loadEntry,
   ]);
 
   const handleSave = useCallback(
     async (options?: { createNewVersion?: boolean }) => {
+      if (readOnly) return false;
       if (!journalTarget) return false;
 
       // Use plain text directly from store
@@ -368,10 +431,12 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       speakersArray,
       isImpressionJournal,
       journalMode,
+      readOnly,
     ]
   );
 
   const handleNewEntry = useCallback(() => {
+    if (readOnly) return;
     // Allow starting new entry freely - don't block
     // Reset mode and show mode selection modal
     setIsStartingNewEntry(true);
@@ -386,7 +451,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       speakers: ["self"],
     });
     // Flag will be reset when mode is selected in handleModeSelect
-  }, [isImpressionJournal, loadEntry]);
+  }, [isImpressionJournal, loadEntry, readOnly]);
 
   const handleModeSelect = useCallback(
     (mode: "normal" | "textThread") => {
@@ -475,10 +540,10 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
 
   const handleDeleteEntry = useCallback(
     (entryId: string) => {
-      if (!journalTarget) return;
+      if (readOnly || !journalTarget) return;
       setConfirmDeleteEntryId(entryId);
     },
-    [journalTarget]
+    [journalTarget, readOnly]
   );
 
   const handleConfirmDeleteEntry = useCallback(async () => {

@@ -18,6 +18,7 @@ interface HistoryPanelProps {
   journalMode: "normal" | "textThread" | null;
   onSelectEntry: (entry: JournalEntry) => void;
   onDeleteEntry: (entryId: string) => void;
+  allowDelete?: boolean;
 }
 
 export default function HistoryPanel({
@@ -33,6 +34,7 @@ export default function HistoryPanel({
   journalMode,
   onSelectEntry,
   onDeleteEntry,
+  allowDelete = true,
 }: HistoryPanelProps) {
   const theme = useTheme();
 
@@ -306,7 +308,7 @@ export default function HistoryPanel({
                       {wordCount} words • {charCount.toLocaleString()} chars
                     </span>
                   </div>
-                  {!isDraftEntry && (
+                  {!isDraftEntry && allowDelete && (
                     <button
                       type="button"
                       onClick={(e) => {

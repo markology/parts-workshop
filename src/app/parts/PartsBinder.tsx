@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
+import { useUIStore } from "@/features/workspace/state/stores/UI";
 import {
   filterAndSortPartsBank,
   isActiveBankStatus,
@@ -20,6 +22,7 @@ type RoleFilter = "all" | "protectors" | "exiles" | "archived";
 type PartsBinderProps = {
   variant?: "page" | "overlay";
   onClose?: () => void;
+  requestedPartId?: string | null;
 };
 
 function isProtector(entry: DecryptedPartsBankEntry): boolean {
@@ -39,7 +42,13 @@ function isExile(entry: DecryptedPartsBankEntry): boolean {
 export default function PartsBinder({
   variant = "page",
   onClose,
+  requestedPartId = null,
 }: PartsBinderProps) {
+  const router = useRouter();
+  const selectedPartId = useUIStore((s) => s.selectedPartId);
+  const setSelectedPartId = useUIStore((s) => s.setSelectedPartId);
+  const queryReady = useRef(false);
+  const appliedQueryPart = useRef<string | null>(null);
   const [entries, setEntries] = useState<DecryptedPartsBankEntry[]>([]);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<PartsBankSort>("recent");
@@ -71,6 +80,60 @@ export default function PartsBinder({
   useEffect(() => {
     void refresh(true);
   }, [refresh]);
+
+  useEffect(() => {
+    return () => {
+      setSelectedPartId(undefined);
+    };
+  }, [setSelectedPartId]);
+
+  useEffect(() => {
+    if (variant !== "page" || loading) return;
+    if (!requestedPartId) {
+      appliedQueryPart.current = null;
+      queryReady.current = true;
+      return;
+    }
+    const match = entries.find((entry) => entry.partId === requestedPartId);
+    if (!match) {
+      appliedQueryPart.current = null;
+      queryReady.current = true;
+      router.replace("/parts", { scroll: false });
+      return;
+    }
+    if (!isActiveBankStatus(match.status) && filter !== "archived") {
+      setFilter("archived");
+      return;
+    }
+    appliedQueryPart.current = match.partId;
+    setSelectedPartId(match.partId);
+    queryReady.current = true;
+  }, [
+    entries,
+    filter,
+    loading,
+    requestedPartId,
+    router,
+    setSelectedPartId,
+    variant,
+  ]);
+
+  useEffect(() => {
+    if (variant !== "page" || loading || !queryReady.current) return;
+    if (selectedPartId) {
+      if (requestedPartId !== selectedPartId) {
+        router.replace(
+          `/parts?part=${encodeURIComponent(selectedPartId)}`,
+          { scroll: false }
+        );
+      }
+      return;
+    }
+    if (requestedPartId && appliedQueryPart.current === requestedPartId) {
+      appliedQueryPart.current = null;
+      router.replace("/parts", { scroll: false });
+    }
+  }, [loading, requestedPartId, router, selectedPartId, variant]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -129,7 +192,7 @@ export default function PartsBinder({
           type="button"
           onClick={onClose}
           className="parts-collection-back hover:opacity-80"
-          aria-label="Close Parts Binder"
+          aria-label="Close Parts Collection"
           data-parts-binder-close
         >
           ← Workspaces

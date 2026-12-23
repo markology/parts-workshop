@@ -54,7 +54,12 @@ export default function DashboardPinnedParts() {
         </Link>
       ) : (
         <PartsThemeScope>
-          <PartsNodeGrid entries={entries} archived={false} onChanged={refresh} />
+          <PartsNodeGrid
+            entries={entries}
+            archived={false}
+            onChanged={refresh}
+            pinnedList
+          />
         </PartsThemeScope>
       )}
     </section>

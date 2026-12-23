@@ -33,12 +33,12 @@ export default function PartsBinderOverlay({ open, onClose }: Props) {
       data-parts-binder-overlay
       role="dialog"
       aria-modal="true"
-      aria-label="Parts Binder"
+      aria-label="Parts Collection"
     >
       <button
         type="button"
         className="absolute inset-0 bg-slate-900/35 backdrop-blur-[2px]"
-        aria-label="Close Parts Binder"
+        aria-label="Close Parts Collection"
         onClick={onClose}
       />
       <div

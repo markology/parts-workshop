@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import PartsBinderPage from "./PartsBinderPage";
 
@@ -10,7 +11,9 @@ export const metadata: Metadata = {
 export default function PartsPage() {
   return (
     <ProtectedRoute>
-      <PartsBinderPage />
+      <Suspense fallback={null}>
+        <PartsBinderPage />
+      </Suspense>
     </ProtectedRoute>
   );
 }

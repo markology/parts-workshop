@@ -92,9 +92,11 @@ const isMac = () => {
 const PartDetailPanel = ({
   readOnly = false,
   collectionSidebar,
+  collectionJournalNodeIds,
 }: {
   readOnly?: boolean;
   collectionSidebar?: React.ReactNode;
+  collectionJournalNodeIds?: string[];
 } = {}) => {
   const selectedPartId = useUIStore((s) => s.selectedPartId);
   const setSelectedPartId = useUIStore((s) => s.setSelectedPartId);
@@ -211,17 +213,26 @@ const PartDetailPanel = ({
 
   // Load journal entries when part is selected
   useEffect(() => {
-    if (selectedPartId && !readOnly) {
-      loadJournalEntries();
+    if (!selectedPartId) return;
+    if (readOnly && collectionJournalNodeIds === undefined) {
+      setIsLoadingJournal(true);
+      return;
     }
-  }, [selectedPartId, readOnly]);
+    loadJournalEntries();
+  }, [selectedPartId, readOnly, collectionJournalNodeIds]);
 
   // Refresh journal entries after closing the journal drawer (e.g., after saving)
   useEffect(() => {
-    if (!readOnly && !journalIsOpen && selectedPartId) {
-      loadJournalEntries();
-    }
-  }, [journalIsOpen, lastSavedJournalDataText, selectedPartId, readOnly]);
+    if (!selectedPartId || journalIsOpen) return;
+    if (readOnly && collectionJournalNodeIds === undefined) return;
+    loadJournalEntries();
+  }, [
+    journalIsOpen,
+    lastSavedJournalDataText,
+    selectedPartId,
+    readOnly,
+    collectionJournalNodeIds,
+  ]);
 
   // Track active section on scroll using Intersection Observer
   useEffect(() => {
@@ -445,10 +456,36 @@ const PartDetailPanel = ({
   };
 
   const loadJournalEntries = async () => {
-    if (!selectedPartId || readOnly) return;
+    if (!selectedPartId) return;
+    if (readOnly && collectionJournalNodeIds === undefined) return;
 
     setIsLoadingJournal(true);
     try {
+      if (readOnly) {
+        const response = await fetch("/api/journal/all");
+        if (!response.ok) {
+          setJournalEntries([]);
+          return;
+        }
+        const entries = await response.json();
+        const nodeIds = new Set(collectionJournalNodeIds ?? []);
+        if (selectedPartId) nodeIds.add(selectedPartId);
+        const validEntries = (Array.isArray(entries) ? entries : []).filter(
+          (entry: any) => {
+            if (!entry?.nodeId || !nodeIds.has(entry.nodeId)) return false;
+            const contentText = getEntryContentText(entry);
+            const contentJson = getEntryContentJson(entry);
+            return (
+              contentText.trim().length > 0 ||
+              (contentJson && Array.isArray(contentJson)) ||
+              (contentJson && contentJson.root)
+            );
+          }
+        );
+        setJournalEntries(validEntries);
+        return;
+      }
+
       // Fetch all journal entries with history
       const response = await fetch(
         `/api/journal/node/${selectedPartId}?history=true`
@@ -1830,8 +1867,9 @@ theme-dark:shadow-none "
                         <BookOpen className="w-[17px] h-[17px] text-amber-600" />
                         Journal
                       </h3>
-                      {!readOnly && !isLoadingJournal && (
+                      {!isLoadingJournal && (!readOnly || journalEntries.length > 0) && (
                         <div className="flex items-center gap-3">
+                          {!readOnly && (
                           <button
                             onClick={() => {
                               if (selectedPartId && partNode) {
@@ -1851,6 +1889,7 @@ theme-dark:shadow-none "
                             <Plus size={14} />
                             New Entry
                           </button>
+                          )}
                           {journalEntries.length > 0 && (
                             <button
                               onClick={() => setShowJournalHistoryModal(true)}
@@ -1898,7 +1937,9 @@ theme-dark:shadow-none "
                             <p
                               className={`theme-dark:text-slate-400 theme-light:text-slate-500`}
                             >
-                              Start writing about this part to see entries here.
+                              {readOnly
+                                ? "Entries written about this part on a map show up here."
+                                : "Start writing about this part to see entries here."}
                             </p>
                           </div>
                           {!readOnly && (
@@ -2203,6 +2244,7 @@ theme-dark:shadow-none "
                                         <Sparkles className="w-3 h-3" />
                                         <span>Extract</span>
                                       </button>
+                                      {!readOnly && (
                                       <button
                                         onClick={() =>
                                           deleteJournalEntry(entry.id)
@@ -2212,6 +2254,7 @@ theme-dark:shadow-none "
                                       >
                                         <Trash2 className="w-3.5 h-3.5" />
                                       </button>
+                                      )}
                                     </div>
                                   </div>
 
@@ -2878,6 +2921,7 @@ theme-dark:shadow-none "
                                   <Sparkles className="w-3 h-3" />
                                   <span>Extract</span>
                                 </button>
+                                {!readOnly && (
                                 <button
                                   onClick={() => deleteJournalEntry(entry.id)}
                                   className={`flex items-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-medium transition theme-dark:text-slate-400 theme-dark:hover:text-red-400 theme-dark:hover:bg-red-900/20 theme-light:text-slate-500 theme-light:hover:text-red-600 theme-light:hover:bg-red-50`}
@@ -2885,6 +2929,7 @@ theme-dark:shadow-none "
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
+                                )}
                               </div>
                             </div>
 
