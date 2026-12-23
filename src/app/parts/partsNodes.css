@@ -1,0 +1,100 @@
+/* /parts canvas. Light dots live in one rule so they can be removed later. */
+.parts-nodes-page {
+  --parts-canvas-bg: #f6f7f9;
+  --parts-canvas-ink: #1e293b;
+  --parts-canvas-muted: #64748b;
+  --parts-canvas-tab: #ffffff;
+  --parts-canvas-tab-border: rgba(15, 23, 42, 0.12);
+  --parts-canvas-search-bg: rgba(255, 255, 255, 0.86);
+  --parts-canvas-search-border: rgba(15, 23, 42, 0.1);
+  min-height: 100vh;
+  background-color: var(--parts-canvas-bg);
+  color: var(--parts-canvas-ink);
+}
+
+.dark .parts-nodes-page {
+  --parts-canvas-bg: #3d434b;
+  --parts-canvas-ink: #f8fafc;
+  --parts-canvas-muted: #cbd5e1;
+  --parts-canvas-tab: #2a2e32;
+  --parts-canvas-tab-border: rgba(255, 255, 255, 0.14);
+  --parts-canvas-search-bg: rgba(33, 37, 41, 0.92);
+  --parts-canvas-search-border: rgba(255, 255, 255, 0.12);
+}
+
+.parts-nodes-dots {
+  background-image: radial-gradient(#cdd4de 1.5px, transparent 1.6px);
+  background-size: 28px 28px;
+  background-position: 0 0;
+}
+
+.dark .parts-nodes-dots {
+  background-image: none;
+}
+
+.parts-node-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 420px);
+  gap: 40px;
+  justify-content: center;
+  align-items: start;
+}
+
+.parts-node-cell {
+  width: 420px;
+}
+
+.parts-node-shadow {
+  border-radius: 24px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.13);
+}
+
+.dark .parts-node-shadow {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.parts-node-grid .part-handle,
+.parts-node-grid .react-flow__handle {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+.parts-node-scale {
+  width: 420px;
+}
+
+@media (max-width: 1839px) {
+  .parts-node-grid {
+    grid-template-columns: repeat(3, 420px);
+  }
+}
+
+@media (max-width: 1379px) {
+  .parts-node-grid {
+    grid-template-columns: repeat(2, 420px);
+  }
+}
+
+@media (max-width: 919px) {
+  .parts-node-grid {
+    grid-template-columns: minmax(0, 420px);
+  }
+}
+
+@media (max-width: 451px) {
+  .parts-node-cell {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+  }
+
+  .parts-node-scale {
+    width: 420px;
+    zoom: calc((100vw - 32px) / 420px);
+  }
+
+  .parts-node-scale-slot {
+    width: calc(100vw - 32px);
+    overflow: visible;
+  }
+}

@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 import PartsBinder from "./PartsBinder";
+import "./partsNodes.css";
+import "@xyflow/react/dist/style.css";
 
 type Props = {
   open: boolean;
@@ -34,14 +36,11 @@ export default function PartsBinderOverlay({ open, onClose }: Props) {
         aria-label="Close Parts Binder"
         onClick={onClose}
       />
-      <div
-        className="relative z-10 flex h-full flex-col overflow-hidden"
-        style={{ background: "var(--ps-bg)", color: "var(--ps-ink)" }}
-      >
+      <div className="parts-nodes-page parts-nodes-dots relative z-10 flex h-full flex-col overflow-hidden">
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div
             className="mx-auto w-full"
-            style={{ maxWidth: 1040, padding: "24px 24px 110px" }}
+            style={{ maxWidth: 1840, padding: "24px 16px 80px" }}
           >
             <PartsBinder variant="overlay" onClose={onClose} />
           </div>

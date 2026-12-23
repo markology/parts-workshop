@@ -6,6 +6,8 @@ import FeedbackForm from "@/components/FeedbackForm";
 import VaultUnlockGate from "@/components/VaultUnlockGate";
 import { useUIStore } from "@/features/workspace/state/stores/UI";
 import PartsBinder from "./PartsBinder";
+import "./partsNodes.css";
+import "@xyflow/react/dist/style.css";
 
 export default function PartsBinderPage() {
   const showFeedbackModal = useUIStore((s) => s.showFeedbackModal);
@@ -13,23 +15,24 @@ export default function PartsBinderPage() {
 
   useEffect(() => {
     const previous = document.body.style.background;
-    document.body.style.background = "var(--ps-bg)";
+    document.body.style.background = "";
+    document.body.classList.add("parts-nodes-page");
     return () => {
       document.body.style.background = previous;
+      document.body.classList.remove("parts-nodes-page");
     };
   }, []);
 
   return (
     <VaultUnlockGate>
       <div
+        className="parts-nodes-page parts-nodes-dots"
         style={{
           minHeight: "100vh",
-          background: "var(--ps-bg)",
-          color: "var(--ps-ink)",
-          padding: "24px 24px 110px",
+          padding: "24px 16px 80px",
         }}
       >
-        <div className="mx-auto w-full" style={{ maxWidth: 1040 }}>
+        <div className="mx-auto w-full" style={{ maxWidth: 1840 }}>
           <PartsBinder />
         </div>
         <Modal

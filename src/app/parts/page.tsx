@@ -4,7 +4,7 @@ import PartsBinderPage from "./PartsBinderPage";
 
 export const metadata: Metadata = {
   title: "Parts | Parts Studio",
-  description: "Browse, pin, and start sessions from your encrypted parts.",
+  description: "Browse your encrypted saved parts.",
 };
 
 export default function PartsPage() {

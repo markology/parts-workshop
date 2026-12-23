@@ -183,7 +183,9 @@ export default function DashboardStartWorkspace({
               </p>
             )}
             <div className="space-y-2">
-              {activeEntries.map((entry) => (
+              {activeEntries.map((entry) => {
+                const image = entry.image || entry.imageUrl;
+                return (
                 <label
                   key={entry.partId}
                   className="flex items-center gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 px-3 py-2"
@@ -193,6 +195,14 @@ export default function DashboardStartWorkspace({
                     checked={selected.includes(entry.partId)}
                     onChange={() => toggle(entry.partId)}
                   />
+                  {image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={image}
+                      alt=""
+                      className="h-10 w-10 shrink-0 rounded-xl object-cover"
+                    />
+                  ) : null}
                   <span className="min-w-0">
                     <span className="block font-medium text-slate-900 dark:text-white truncate">
                       {entry.name}
@@ -202,7 +212,8 @@ export default function DashboardStartWorkspace({
                     </span>
                   </span>
                 </label>
-              ))}
+                );
+              })}
             </div>
             <button
               type="button"

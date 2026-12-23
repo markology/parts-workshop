@@ -34,7 +34,7 @@ import {
   zeroMapDuplicateBankIds,
 } from "./canonical";
 import { filterAndSortPartsBank } from "./sort";
-import { fullImportPart, lightImportPart } from "./import";
+import { bankEntryToPartNodeData, fullImportPart, lightImportPart } from "./import";
 import {
   fadePartPayload,
   mergePartPayloads,
@@ -250,6 +250,24 @@ describe("Light vs Full import", () => {
     expect(imported.fears).toEqual([SENTINEL_FEAR]);
     expect(imported.insights).toEqual(["stay curious"]);
     expect(JSON.stringify(imported.Emotions)).toContain(SENTINEL_IMPRESSION);
+  });
+
+  it("maps a decrypted bank entry onto PartNode data without inventing empty fields", () => {
+    const mapped = bankEntryToPartNodeData(samplePayload(), "bank-part-1");
+    expect(mapped.type).toBe("partData");
+    expect(mapped.partId).toBe("bank-part-1");
+    expect(mapped.name).toBe(SENTINEL_NAME);
+    expect(mapped.image).toBe("data:image/png;base64,aaa");
+    expect(mapped.scratchpad).toBe(SENTINEL_SCRATCHPAD);
+    expect(JSON.stringify(mapped.Emotions)).toContain(SENTINEL_IMPRESSION);
+
+    const empty = bankEntryToPartNodeData(
+      { v: 1, name: "Quiet part" },
+      "bank-part-empty"
+    );
+    expect(empty.image).toBeUndefined();
+    expect(empty.scratchpad).toBe("");
+    expect(empty.Emotions).toEqual([]);
   });
 
   it("keeps pinned and moodTheme when a map autosave omits them", () => {

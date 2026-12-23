@@ -114,6 +114,22 @@ export function importPartFromBank(
     : lightImportPart(payload, partId);
 }
 
+/**
+ * Map a decrypted Parts Bank entry onto the workspace PartNode data shape.
+ * Uses the full living profile so /parts shows the same saved node content
+ * as a Full import, without inventing missing image, description, or impressions.
+ */
+export function bankEntryToPartNodeData(
+  payload: PartsBankPayload,
+  partId: string
+): ImportedPartNodeData {
+  const imported = fullImportPart(payload, partId);
+  return {
+    ...imported,
+    image: imported.image || payload.imageUrl,
+  };
+}
+
 export function importModeSummary(mode: PartsBankImportMode): string {
   return mode === "full"
     ? "Full import: identity, impressions, needs, fears, insights, and scratchpad carried in."
