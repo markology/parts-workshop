@@ -7,10 +7,13 @@ export const ENCRYPTED_PLACEHOLDER = "";
 export type CanvasNodeLike = {
   id: string;
   type?: string;
+  /** User-level Parts Bank id. Distinct from the React Flow canvas id. */
+  partId?: string;
   data?: Record<string, unknown> & {
     label?: string;
     name?: string;
     type?: string;
+    partId?: string;
   };
   [key: string]: unknown;
 };
@@ -40,6 +43,7 @@ export type EncryptedNodeRecord = EncryptedPayload & {
   canvasId: string;
   kind: NodeKind;
   partCanvasId?: string | null;
+  bankPartId?: string | null;
 };
 
 export type EncryptedEdgeRecord = EncryptedPayload & {
@@ -76,6 +80,7 @@ export type EncryptedCanvasRead = {
     id: string;
     kind: NodeKind;
     partId: string | null;
+    bankPartId?: string | null;
     ciphertext: string;
     iv: string;
     keyVersion: number;

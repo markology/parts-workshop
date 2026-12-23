@@ -5,6 +5,7 @@ import * as nodes from "@/lib/dal/nodes";
 import * as edges from "@/lib/dal/edges";
 import { DalAuthorizationError, DalNotFoundError } from "@/lib/dal/errors";
 import { dbEdgeId, dbNodeId, dbPartId } from "./ids";
+import { listOwnedBankPartIds } from "@/lib/dal/parts";
 import { asCanvasArray, normalizeCanvasSnapshot } from "./legacy";
 import {
   ENCRYPTED_PLACEHOLDER,
@@ -92,6 +93,7 @@ export async function loadEncryptedCanvas(
       id: node.id,
       kind: node.kind,
       partId: node.partId,
+      bankPartId: node.bankPartId,
       ciphertext: node.ciphertext,
       iv: node.iv,
       keyVersion: node.keyVersion,
@@ -288,6 +290,19 @@ export async function persistEncryptedCanvas(
     }
 
     if (payload.nodes.length > 0) {
+      const requestedBankIds = [
+        ...new Set(
+          payload.nodes
+            .map((node) => node.bankPartId)
+            .filter((id): id is string => Boolean(id))
+        ),
+      ];
+      const ownedBankIds = await listOwnedBankPartIds(
+        tx as unknown as PrismaClient,
+        mapOwnerId,
+        requestedBankIds
+      );
+
       await tx.node.createMany({
         data: payload.nodes.map((node) => ({
           id: dbNodeId(mapId, node.canvasId),
@@ -297,6 +312,10 @@ export async function persistEncryptedCanvas(
           partId: node.partCanvasId
             ? dbPartId(mapId, node.partCanvasId)
             : null,
+          bankPartId:
+            node.bankPartId && ownedBankIds.has(node.bankPartId)
+              ? node.bankPartId
+              : null,
           ciphertext: node.ciphertext,
           iv: node.iv,
           keyVersion: node.keyVersion,

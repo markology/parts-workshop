@@ -36,6 +36,17 @@ export async function generateMapDek(extractable = true): Promise<CryptoKey> {
   );
 }
 
+/**
+ * Generate a per-user Parts Bank DEK (AES-256-GCM).
+ * Wrapped with the User Master Key via AES-KW so bank entries decrypt on any map
+ * in both Standard and Zero-Knowledge modes without other maps' DEKs.
+ */
+export async function generatePartsBankDek(
+  extractable = true
+): Promise<CryptoKey> {
+  return generateMapDek(extractable);
+}
+
 /** Import raw 32-byte material as an AES-KW master key. */
 export async function importMasterKeyRaw(
   raw: Uint8Array,
@@ -94,4 +105,21 @@ export async function unwrapMapDek(
     extractable,
     ["encrypt", "decrypt"]
   );
+}
+
+/** Wrap the Parts Bank DEK with the User Master Key (AES-KW). */
+export async function wrapPartsBankDek(
+  dek: CryptoKey,
+  masterKey: CryptoKey
+): Promise<string> {
+  return wrapMapDek(dek, masterKey);
+}
+
+/** Unwrap the Parts Bank DEK with the User Master Key (AES-KW). */
+export async function unwrapPartsBankDek(
+  wrappedDekBase64: string,
+  masterKey: CryptoKey,
+  extractable = false
+): Promise<CryptoKey> {
+  return unwrapMapDek(wrappedDekBase64, masterKey, extractable);
 }

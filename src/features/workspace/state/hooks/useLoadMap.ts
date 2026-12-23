@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { loadCanvasMap } from "@/lib/canvasAdapter/client";
+import { withWorkspacePartNodeStyle } from "@/lib/partsBank/workspace";
 import type { WorkshopNode } from "@/features/workspace/types/Nodes";
 import type { JournalEntry } from "@/features/workspace/types/Journal";
 import type { Edge } from "@xyflow/react";
@@ -11,7 +12,9 @@ export const useLoadMap = (mapId: string) => {
       const map = await loadCanvasMap(mapId);
       return {
         ...map,
-        nodes: map.nodes as WorkshopNode[],
+        nodes: (map.nodes as WorkshopNode[]).map((node) =>
+          withWorkspacePartNodeStyle(node)
+        ),
         edges: map.edges as Edge[],
         journalEntries: (map.journalEntries ?? []) as JournalEntry[],
       };

@@ -28,6 +28,18 @@ enum MapShareRole {
   EDITOR
 }
 
+enum PartScope {
+  MAP
+  BANK
+}
+
+enum PartBankStatus {
+  ACTIVE
+  FADED
+  MERGED
+  SPLIT
+}
+
 model User {
   id                 String           @id @default(cuid())
   email              String           @unique
@@ -81,6 +93,7 @@ model UserKey {
   userId             String   @unique
   wrappedMasterKey   String
   kmsWrappedMasterKey String?
+  wrappedPartsBankKey String?
   recoveryKeyHash    String?
   keyVersion         Int      @default(1)
   createdAt          DateTime @default(now())
@@ -150,7 +163,14 @@ model Part {
   customImpressionBuckets Json? // Store custom impression buckets as JSON
   impressions             Impression[]   @relation("PartImpressions")
   journalEntries          JournalEntry[] @relation("PartJournalEntries")
-  nodes                   Node[]
+  nodes                   Node[]         @relation("NodeMapPart")
+  bankNodes               Node[]         @relation("NodeBankPart")
+
+  // MAP = PR #7 map-scoped encrypted part rows. BANK = user-level Parts Bank profiles.
+  scope PartScope @default(MAP)
+  // Non-sensitive lifecycle for BANK rows. Names, notes, and history stay encrypted.
+  bankStatus PartBankStatus @default(ACTIVE)
+  fadedAt    DateTime?
 
   // Encrypted Parts Bank payload (additive)
   ciphertext    String?
@@ -162,6 +182,8 @@ model Part {
   updatedAt DateTime @updatedAt
 
   @@index([userId])
+  @@index([userId, scope])
+  @@index([userId, scope, bankStatus])
 }
 
 model Conflict {
@@ -185,6 +207,7 @@ model Node {
   userId        String
   kind          NodeKind
   partId        String?
+  bankPartId    String?
   ciphertext    String
   iv            String
   keyVersion    Int      @default(1)
@@ -194,7 +217,8 @@ model Node {
 
   map         Map       @relation(fields: [mapId], references: [id], onDelete: Cascade)
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  part        Part?     @relation(fields: [partId], references: [id], onDelete: SetNull)
+  part        Part?     @relation("NodeMapPart", fields: [partId], references: [id], onDelete: SetNull)
+  bankPart    Part?     @relation("NodeBankPart", fields: [bankPartId], references: [id], onDelete: SetNull)
   sourceEdges Edge[]    @relation("EdgeSource")
   targetEdges Edge[]    @relation("EdgeTarget")
   sessions    Session[]
@@ -202,6 +226,7 @@ model Node {
   @@index([userId])
   @@index([mapId])
   @@index([partId])
+  @@index([bankPartId])
 }
 
 model Edge {

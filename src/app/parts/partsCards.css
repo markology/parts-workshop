@@ -1,0 +1,10 @@
+.ps-field {
+  background: var(--ps-field);
+  border: 1px solid var(--ps-field-border);
+  color: var(--ps-input-text);
+}
+
+.dark select option {
+  background: #212529;
+  color: #f3efe8;
+}

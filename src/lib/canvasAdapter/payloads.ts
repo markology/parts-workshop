@@ -5,6 +5,7 @@ import {
 } from "@/lib/crypto/payload";
 import { normalizeCanvasSnapshot } from "./legacy";
 import { isPartNode, nodeKindForCanvasNode } from "./nodeKind";
+import { bankPartIdFromNode } from "@/lib/partsBank/payload";
 import type {
   CanvasEdgeLike,
   CanvasNodeLike,
@@ -92,6 +93,7 @@ export async function encryptCanvasSnapshot(
         canvasId: node.id,
         kind: nodeKindForCanvasNode(node),
         partCanvasId: isPartNode(node) ? node.id : null,
+        bankPartId: isPartNode(node) ? bankPartIdFromNode(node) : null,
         ...encrypted,
       };
     })

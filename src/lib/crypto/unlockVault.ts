@@ -17,6 +17,7 @@ export type KeyBundle = {
   wrappedMasterKey: string | null;
   hasRecoveryKey: boolean;
   hasKmsWrap: boolean;
+  wrappedPartsBankKey?: string | null;
 };
 
 export type VaultUnlockState =
