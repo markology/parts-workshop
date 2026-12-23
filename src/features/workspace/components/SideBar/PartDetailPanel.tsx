@@ -875,7 +875,7 @@ const PartDetailPanel = ({
             {/* Table of Contents - Left Column */}
             {windowWidth >= 800 && (
               <div
-                className={`${collectionSidebar ? "w-[220px]" : "w-52"} flex-shrink-0 flex flex-col border-r ${collectionSidebar ? "min-h-0 overflow-hidden" : "overflow-visible"} bg-[var(--theme-part-detail-nav-bg)] border-r-[var(--theme-border)]`}
+                className={`${collectionSidebar ? "w-[240px]" : "w-52"} flex-shrink-0 flex flex-col border-r ${collectionSidebar ? "min-h-0 overflow-hidden" : "overflow-visible"} bg-[var(--theme-part-detail-nav-bg)] border-r-[var(--theme-border)]`}
               >
                 {/* Part Name Header */}
                 <div className="px-5 pt-5 pb-3 border-b bg-[var(--theme-card)] border-b-[var(--theme-border)]">

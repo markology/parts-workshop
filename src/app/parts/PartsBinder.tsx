@@ -105,6 +105,13 @@ export default function PartsBinder({
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") === "1") {
       beginSelecting();
+      params.delete("new");
+      const next = params.toString();
+      window.history.replaceState(
+        null,
+        "",
+        next ? `${window.location.pathname}?${next}` : window.location.pathname
+      );
     }
   }, [beginSelecting, canSelect]);
 

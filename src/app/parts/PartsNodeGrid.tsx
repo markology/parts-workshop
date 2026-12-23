@@ -243,7 +243,23 @@ function PartsNodeGridInner({
                     aria-pressed={isChosen}
                     aria-label={`${isChosen ? "Deselect" : "Select"} ${entry.name}`}
                     data-parts-select-node={entry.partId}
-                    onClick={() => onToggleSelect?.(entry.partId)}
+                    onClick={(event) => {
+                      const journal = event.currentTarget.parentElement?.querySelector(
+                        ".journal-icon-button"
+                      );
+                      if (journal) {
+                        const rect = journal.getBoundingClientRect();
+                        if (
+                          event.clientX >= rect.left &&
+                          event.clientX <= rect.right &&
+                          event.clientY >= rect.top &&
+                          event.clientY <= rect.bottom
+                        ) {
+                          return;
+                        }
+                      }
+                      onToggleSelect?.(entry.partId);
+                    }}
                   />
                 ) : selecting ? (
                   <span

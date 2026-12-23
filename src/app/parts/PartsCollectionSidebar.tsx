@@ -54,7 +54,7 @@ export function PartsCollectionTopActions({
 
   return (
     <div
-      className="flex items-center gap-2 px-4 pb-3 pt-3"
+      className="flex flex-col gap-2 px-3 pb-3 pt-3 max-[799px]:flex-row max-[799px]:items-center"
       data-parts-collection-top-actions
     >
       <ToolTipWrapper message={pinLabel}>
@@ -77,11 +77,11 @@ export function PartsCollectionTopActions({
       <button
         type="button"
         onClick={() => router.push(`/parts/${entry.partId}/focus`)}
-        className="parts-focus-button flex min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold text-white"
+        className="parts-focus-button flex w-full items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold text-white max-[799px]:flex-1"
         data-parts-start-focus
       >
         <Play className="h-4 w-4 shrink-0" />
-        <span className="truncate">Start focus session</span>
+        <span>Start focus session</span>
       </button>
     </div>
   );
@@ -178,7 +178,7 @@ export default function PartsCollectionSidebar({
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="mb-1 flex shrink-0 items-center justify-between gap-2 px-1">
           <p
-            className="text-xs font-semibold uppercase tracking-wide"
+            className="min-w-0 text-xs font-semibold uppercase tracking-wide"
             style={{ color: "var(--theme-text-muted)" }}
           >
             In these workspaces
@@ -186,7 +186,7 @@ export default function PartsCollectionSidebar({
           <button
             type="button"
             onClick={onNewWorkspace}
-            className="rounded-full px-2 py-0.5 text-xs font-semibold max-[799px]:min-h-[44px] max-[799px]:px-3"
+            className="shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold max-[799px]:min-h-[44px] max-[799px]:px-3"
             style={{ color: "var(--theme-text-secondary)" }}
             data-parts-new-workspace
           >
