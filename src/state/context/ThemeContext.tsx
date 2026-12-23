@@ -105,10 +105,15 @@ export const ThemeContextProvider = ({
   const themeClassRef = useRef<string>("");
   const isInitialMount = useRef(true);
 
-  // Check if we're in a workspace route
+  // Workspace node and details styles live under theme-light / theme-dark.
+  // /parts renders those same components, so it needs the same theme class.
   const isInWorkspace = useMemo(() => {
     if (typeof window === "undefined") return false;
-    return pathname?.startsWith("/workspace/") ?? false;
+    return Boolean(
+      pathname?.startsWith("/workspace/") ||
+        pathname === "/parts" ||
+        pathname?.startsWith("/parts/")
+    );
   }, [pathname]);
 
   // Derive isDark from themePref (mode)
@@ -141,18 +146,22 @@ export const ThemeContextProvider = ({
     const root = document.documentElement;
     
     if (isInWorkspace) {
-      // Apply theme classes and CSS variables only when in workspace
-      const newThemeClass = `theme-${activeTheme}`;
-      const currentTheme = getTheme(activeTheme);
+      // A map can keep its own activeTheme. /parts follows the site light/dark toggle.
+      const partsRoute = pathname === "/parts" || Boolean(pathname?.startsWith("/parts/"));
+      const routeTheme = partsRoute
+        ? activeTheme === "cherry" && isDark
+          ? "cherry"
+          : isDark
+            ? "dark"
+            : "light"
+        : activeTheme;
+      const newThemeClass = `theme-${routeTheme}`;
+      const currentTheme = getTheme(routeTheme);
       
-      // Remove all theme-* classes
+      // Remove all theme-* classes, then put the current one back.
       root.classList.remove("theme-light", "theme-dark", "theme-cherry");
-      
-      // Add current theme class (always apply when in workspace)
-      if (themeClassRef.current !== newThemeClass) {
-        root.classList.add(newThemeClass);
-        themeClassRef.current = newThemeClass;
-      }
+      root.classList.add(newThemeClass);
+      themeClassRef.current = newThemeClass;
       
       // Always set CSS custom properties for theme colors when in workspace
       root.style.setProperty("--theme-workspace", currentTheme.workspace);
@@ -210,7 +219,7 @@ export const ThemeContextProvider = ({
     }
     
     isInitialMount.current = false;
-  }, [activeTheme, isInWorkspace]);
+  }, [activeTheme, isDark, isInWorkspace, pathname]);
 
   // Set theme preference
   const setThemePref = (pref: ThemePref, persistGlobal: boolean = true) => {

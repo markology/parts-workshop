@@ -200,7 +200,7 @@ export default function PageHeader({
                 <button
                   type="button"
                   onClick={onPartsBinderOpen}
-                  className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-2 sm:px-3.5 text-sm font-medium transition-all duration-200 bg-[var(--theme-account-icon-bg)] text-slate-700 dark:text-white border border-[var(--theme-account-icon-border)] hover:border-[var(--theme-account-icon-border-hover)]"
+                  className="inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-full px-0 text-sm font-medium transition-all duration-200 bg-[var(--theme-account-icon-bg)] text-slate-700 dark:bg-[var(--theme-assistant-button-bg)] dark:text-white border border-[var(--theme-account-icon-border)] hover:border-[var(--theme-account-icon-border-hover)] sm:h-auto sm:w-auto sm:px-3.5 sm:py-2"
                   title="Parts Binder"
                   data-parts-binder-nav
                 >
@@ -210,7 +210,7 @@ export default function PageHeader({
               ) : (
                 <Link
                   href="/parts"
-                  className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-2 sm:px-3.5 text-sm font-medium transition-all duration-200 bg-[var(--theme-account-icon-bg)] text-slate-700 dark:text-white border border-[var(--theme-account-icon-border)] hover:border-[var(--theme-account-icon-border-hover)]"
+                  className="inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-full px-0 text-sm font-medium transition-all duration-200 bg-[var(--theme-account-icon-bg)] text-slate-700 dark:bg-[var(--theme-assistant-button-bg)] dark:text-white border border-[var(--theme-account-icon-border)] hover:border-[var(--theme-account-icon-border-hover)] sm:h-auto sm:w-auto sm:px-3.5 sm:py-2"
                   title="Parts Binder"
                   data-parts-binder-nav
                 >

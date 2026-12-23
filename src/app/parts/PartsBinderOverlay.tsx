@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useThemeContext } from "@/state/context/ThemeContext";
 import PartsBinder from "./PartsBinder";
 import "./partsNodes.css";
 import "@xyflow/react/dist/style.css";
@@ -11,6 +12,10 @@ type Props = {
 };
 
 export default function PartsBinderOverlay({ open, onClose }: Props) {
+  const { isDark, activeTheme } = useThemeContext();
+  const themeClass =
+    activeTheme === "cherry" && isDark ? "theme-cherry" : isDark ? "theme-dark" : "theme-light";
+
   useEffect(() => {
     if (!open) return;
     const previousOverflow = document.body.style.overflow;
@@ -36,7 +41,7 @@ export default function PartsBinderOverlay({ open, onClose }: Props) {
         aria-label="Close Parts Binder"
         onClick={onClose}
       />
-      <div className="parts-nodes-page parts-nodes-dots relative z-10 flex h-full flex-col overflow-hidden">
+      <div className={`parts-nodes-page parts-nodes-dots ${themeClass} relative z-10 flex h-full flex-col overflow-hidden`}>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div
             className="mx-auto w-full"

@@ -158,7 +158,10 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
               >
                 <div className="parts-node-scale">
                   <div className="parts-node-shadow">
-                    <PartNode partId={entry.partId} data={data} />
+                    {/* Workspace part nodes carry textAlign: right on the React Flow wrapper. */}
+                    <div className="parts-node-workspace-align">
+                      <PartNode partId={entry.partId} data={data} />
+                    </div>
                   </div>
                 </div>
               </div>
