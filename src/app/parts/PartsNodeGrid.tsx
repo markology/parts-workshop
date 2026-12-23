@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
+import { Pin } from "lucide-react";
 import PartNode from "@/features/workspace/components/Nodes/PartNode/PartNode";
 import PartDetailPanel from "@/features/workspace/components/SideBar/PartDetailPanel";
 import { FlowNodesProvider } from "@/features/workspace/state/FlowNodesContext";
@@ -12,10 +13,12 @@ import type { PartNodeData } from "@/features/workspace/types/Nodes";
 import {
   bankEntryToPartNodeData,
   deletePartsBankEntry,
+  isActiveBankStatus,
   restorePartsBankEntry,
   type DecryptedPartsBankEntry,
 } from "@/lib/partsBank";
 import { toast } from "react-hot-toast";
+import PartsCollectionSidebar from "./PartsCollectionSidebar";
 import "./partsNodes.css";
 
 type Props = {
@@ -42,6 +45,7 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
   const setSelectedPartId = useUIStore((s) => s.setSelectedPartId);
   const [busyId, setBusyId] = useState<string | null>(null);
   const slotRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const gridRef = useRef<HTMLDivElement | null>(null);
   const flowKey = entries.map((entry) => entry.partId).join("|");
 
   useMemo(() => {
@@ -84,21 +88,28 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
 
   useEffect(() => {
     const fitSlots = () => {
-      const narrow = window.innerWidth <= 451;
+      const grid = gridRef.current;
+      const cell = grid?.querySelector(".parts-node-cell") as HTMLElement | null;
+      if (!grid || !cell || cell.clientWidth === 0) return;
+      const scale = cell.clientWidth / 420;
+      grid.style.setProperty("--parts-node-scale", String(scale));
       for (const node of nodes) {
         const slot = slotRefs.current[node.id];
-        const scale = slot?.querySelector(".parts-node-scale") as HTMLElement | null;
-        if (!slot || !scale) continue;
-        if (!narrow) {
-          slot.style.height = "";
-          continue;
-        }
-        slot.style.height = "";
+        const scaled = slot?.querySelector(".parts-node-scale") as HTMLElement | null;
+        if (!slot || !scaled) continue;
+        slot.style.height = `${scaled.offsetHeight * scale}px`;
       }
     };
     fitSlots();
+    const frame = window.requestAnimationFrame(fitSlots);
+    const observer = new ResizeObserver(fitSlots);
+    if (gridRef.current) observer.observe(gridRef.current);
     window.addEventListener("resize", fitSlots);
-    return () => window.removeEventListener("resize", fitSlots);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", fitSlots);
+    };
   }, [nodes]);
 
   const restore = async (partId: string) => {
@@ -134,9 +145,12 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
     }
   };
 
+  const selectedEntry = entries.find((entry) => entry.partId === selectedPartId);
+
   return (
     <FlowNodesProvider key={flowKey}>
       <div
+        ref={gridRef}
         className="parts-node-grid"
         data-parts-node-grid
         onContextMenu={(event) => {
@@ -150,6 +164,11 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
           ) as PartNodeData;
           return (
             <div key={entry.partId} className="parts-node-cell" data-parts-node={entry.partId}>
+              {entry.pinned && isActiveBankStatus(entry.status) ? (
+                <span className="parts-node-pin" aria-hidden="true" data-parts-pin-mark>
+                  <Pin className="h-4 w-4" />
+                </span>
+              ) : null}
               <div
                 className="parts-node-scale-slot"
                 ref={(el) => {
@@ -200,7 +219,21 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
           );
         })}
       </div>
-      {selectedPartId ? <PartDetailPanel readOnly /> : null}
+      {selectedPartId && selectedEntry ? (
+        <PartDetailPanel
+          readOnly
+          collectionSidebar={
+            <PartsCollectionSidebar
+              entry={selectedEntry}
+              archived={archived || !isActiveBankStatus(selectedEntry.status)}
+              busy={busyId === selectedEntry.partId}
+              onChanged={onChanged}
+              onRestore={() => void restore(selectedEntry.partId)}
+              onDelete={() => void permanentlyDelete(selectedEntry)}
+            />
+          }
+        />
+      ) : null}
     </FlowNodesProvider>
   );
 }

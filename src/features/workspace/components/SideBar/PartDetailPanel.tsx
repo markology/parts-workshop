@@ -89,7 +89,13 @@ const isMac = () => {
   );
 };
 
-const PartDetailPanel = ({ readOnly = false }: { readOnly?: boolean } = {}) => {
+const PartDetailPanel = ({
+  readOnly = false,
+  collectionSidebar,
+}: {
+  readOnly?: boolean;
+  collectionSidebar?: React.ReactNode;
+} = {}) => {
   const selectedPartId = useUIStore((s) => s.selectedPartId);
   const setSelectedPartId = useUIStore((s) => s.setSelectedPartId);
   const shouldAutoEditPart = useUIStore((s) => s.shouldAutoEditPart);
@@ -866,7 +872,9 @@ const PartDetailPanel = ({ readOnly = false }: { readOnly?: boolean } = {}) => {
           <div className="flex flex-row flex-1 overflow-hidden min-h-0">
             {/* Table of Contents - Left Column */}
             {windowWidth >= 800 && (
-              <div className="w-52 flex-shrink-0 flex flex-col border-r overflow-visible bg-[var(--theme-part-detail-nav-bg)] border-r-[var(--theme-border)]">
+              <div
+                className={`${collectionSidebar ? "w-[280px]" : "w-52"} flex-shrink-0 flex flex-col border-r overflow-visible bg-[var(--theme-part-detail-nav-bg)] border-r-[var(--theme-border)]`}
+              >
                 {/* Part Name Header */}
                 <div className="px-5 pt-5 pb-3 border-b bg-[var(--theme-card)] border-b-[var(--theme-border)]">
                   <h2 className="text-sm font-semibold truncate text-[var(--theme-text-primary)]">
@@ -876,7 +884,7 @@ const PartDetailPanel = ({ readOnly = false }: { readOnly?: boolean } = {}) => {
                       "Untitled"}
                   </h2>
                 </div>
-                <nav className="flex-1 overflow-y-auto px-5 py-5 space-y-2 overflow-x-visible">
+                <nav className="min-h-0 flex-1 overflow-y-auto px-5 py-5 space-y-2 overflow-x-visible">
                   <button
                     onClick={() => scrollToSection(infoRef, "info")}
                     className={`w-full text-left px-3.5 py-2.5 rounded-lg text-sm font-medium transition-none ${
@@ -953,16 +961,37 @@ const PartDetailPanel = ({ readOnly = false }: { readOnly?: boolean } = {}) => {
                     </div>
                   </button>
                 </nav>
+                {collectionSidebar ? (
+                  <div className="mt-auto shrink-0 border-t border-[var(--theme-border)]">
+                    {collectionSidebar}
+                  </div>
+                ) : null}
               </div>
             )}
 
             {/* Main Content - Right Column */}
             <div
-              className={`${windowWidth < 800 ? "w-full" : "flex-1"} pl-8 overflow-hidden max-h-[85vh] pr-[15px] pt-[20px] pb-[20px]`}
+              className={`${windowWidth < 800 ? "w-full" : "flex-1"} ${
+                collectionSidebar && windowWidth > 0 && windowWidth < 800
+                  ? "flex flex-col"
+                  : ""
+              } pl-8 overflow-hidden max-h-[85vh] pr-[15px] pt-[20px] pb-[20px]`}
             >
+              {collectionSidebar && windowWidth > 0 && windowWidth < 800 ? (
+                <div
+                  className="mb-3 max-h-[42%] shrink-0 overflow-y-auto rounded-2xl border border-[var(--theme-border)]"
+                  data-parts-phone-actions
+                >
+                  {collectionSidebar}
+                </div>
+              ) : null}
               <div
                 ref={scrollableContentRef}
-                className={`overflow-y-scroll space-y-12 bg-transparent h-full pr-[15px] pt-[12px] pb-[22px]`}
+                className={`overflow-y-scroll space-y-12 bg-transparent ${
+                  collectionSidebar && windowWidth > 0 && windowWidth < 800
+                    ? "min-h-0 flex-1"
+                    : "h-full"
+                } pr-[15px] pt-[12px] pb-[22px]`}
               >
                 {/* Info Section */}
                 <div ref={infoRef} className="relative space-y-4 mb-12">

@@ -27,6 +27,7 @@ import {
   toPartsBankPayload,
 } from "./payload";
 import {
+  bankLinkRemovedFromBank,
   resolveCanonicalBankId,
   stampBankPartIdOnNode,
   zeroMapDuplicateBankIds,
@@ -263,6 +264,14 @@ export async function saveCanvasNodeToBank(
     const linked = all.find((entry) => entry.partId === linkedId);
     if (linked && !isActiveBankStatus(linked.status)) {
       return linkedId;
+    }
+    if (
+      bankLinkRemovedFromBank(
+        node,
+        new Set(all.map((entry) => entry.partId))
+      )
+    ) {
+      return null;
     }
     return savePartsBankEntry(payload, linkedId);
   }

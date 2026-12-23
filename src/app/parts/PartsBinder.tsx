@@ -124,149 +124,121 @@ export default function PartsBinder({
 
   return (
     <section data-parts-binder>
-      <div className="mb-6 flex flex-col gap-4">
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-          <div className="min-w-[9.5rem] shrink-0">
-            {variant === "overlay" ? (
+      {variant === "overlay" ? (
+        <button
+          type="button"
+          onClick={onClose}
+          className="parts-collection-back hover:opacity-80"
+          aria-label="Close Parts Binder"
+          data-parts-binder-close
+        >
+          ← Workspaces
+        </button>
+      ) : (
+        <Link
+          href="/dashboard"
+          className="parts-collection-back hover:opacity-80"
+          data-parts-binder-back
+        >
+          ← Workspaces
+        </Link>
+      )}
+      <h1 className="parts-collection-title" data-parts-collection-title>
+        Parts Collection
+      </h1>
+
+      <div className="parts-collection-bar" data-parts-collection-bar>
+        <div
+          className="parts-collection-filters"
+          role="group"
+          aria-label="Role filters"
+        >
+          {filters.map((item) => {
+            const active = filter === item.id;
+            return (
               <button
+                key={item.id}
                 type="button"
-                onClick={onClose}
-                className="hover:opacity-80"
+                onClick={() => setFilter(item.id)}
+                aria-pressed={active}
+                className="rounded-full px-3 py-1.5 text-sm"
                 style={{
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  letterSpacing: "0.08em",
-                  color: "var(--parts-canvas-muted)",
+                  background: active ? "var(--parts-canvas-tab)" : "transparent",
+                  color: active
+                    ? "var(--parts-canvas-ink)"
+                    : "var(--parts-canvas-muted)",
                 }}
-                aria-label="Close Parts Binder"
-                data-parts-binder-close
+                data-parts-filter={item.id}
               >
-                ← WORKSPACES
+                {item.label}{" "}
+                <span style={{ color: "var(--parts-canvas-muted)" }}>
+                  {filterCounts[item.id]}
+                </span>
               </button>
-            ) : (
-              <Link
-                href="/dashboard"
-                className="hover:opacity-80"
-                style={{
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  letterSpacing: "0.08em",
-                  color: "var(--parts-canvas-muted)",
-                }}
-                data-parts-binder-back
-              >
-                ← WORKSPACES
-              </Link>
-            )}
-            <h1
-              className="mt-1"
+            );
+          })}
+        </div>
+        <div className="parts-collection-tools">
+          {searchOpen || query ? (
+            <input
+              ref={searchInputRef}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onBlur={() => {
+                if (!query.trim()) setSearchOpen(false);
+              }}
+              placeholder="Search parts..."
+              className="w-[170px] max-w-[min(170px,calc(100vw-8.5rem))] rounded-full px-[13px] py-[7px] text-sm outline-none"
               style={{
-                fontSize: 26,
-                fontWeight: 600,
-                letterSpacing: "-0.02em",
+                background: "var(--parts-canvas-search)",
                 color: "var(--parts-canvas-ink)",
               }}
+              data-parts-search-input
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full px-[13px] py-[7px] text-sm"
+              style={{
+                background: "var(--parts-canvas-search)",
+                color: "var(--parts-canvas-muted)",
+              }}
+              data-parts-search
             >
-              Your Parts
-            </h1>
-          </div>
-          <div className="ml-auto flex items-center gap-2 pt-1">
-            {searchOpen || query ? (
-              <input
-                ref={searchInputRef}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                onBlur={() => {
-                  if (!query.trim()) setSearchOpen(false);
-                }}
-                placeholder="Search parts..."
-                className="w-[170px] max-w-[min(170px,calc(100vw-8.5rem))] rounded-full px-[13px] py-[7px] text-sm outline-none"
-                style={{
-                  border: "1px solid var(--parts-canvas-search-border)",
-                  background: "var(--parts-canvas-search-input-bg, var(--parts-canvas-search-bg))",
-                  color: "var(--parts-canvas-ink)",
-                }}
-                data-parts-search-input
-              />
-            ) : (
-              <button
-                type="button"
-                onClick={() => setSearchOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-full px-[13px] py-[7px] text-sm"
-                style={{
-                  border: "1px solid var(--parts-canvas-search-border)",
-                  background: "var(--parts-canvas-search-bg)",
-                  color: "var(--parts-canvas-muted)",
-                }}
-                data-parts-search
-              >
-                <Search className="h-3.5 w-3.5" />
-                Search
-              </button>
-            )}
-            <label className="relative">
-              <span className="sr-only">Sort parts</span>
-              <select
-                value={sort}
-                onChange={(event) => setSort(event.target.value as PartsBankSort)}
-                className="appearance-none bg-transparent py-[7px] pr-4 text-sm outline-none"
-                style={{ color: "var(--parts-canvas-muted)" }}
-                aria-label="Sort parts"
-                data-parts-sort
-              >
-                {PARTS_BANK_SORT_OPTIONS.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-              <span
-                className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-xs"
-                style={{ color: "var(--parts-canvas-muted)" }}
-              >
-                ▾
-              </span>
-            </label>
-            <span className="sr-only">{sortLabel}</span>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-1" role="group" aria-label="Role filters">
-            {filters.map((item) => {
-              const active = filter === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setFilter(item.id)}
-                  aria-pressed={active}
-                  className="rounded-full px-3 py-1.5 text-sm"
-                  style={{
-                    background: active ? "var(--parts-canvas-tab)" : "transparent",
-                    border: active
-                      ? "1px solid var(--parts-canvas-tab-border)"
-                      : "1px solid transparent",
-                    boxShadow: active ? "0 2px 6px rgba(0,0,0,0.06)" : "none",
-                    color: active
-                      ? "var(--parts-canvas-ink)"
-                      : "var(--parts-canvas-muted)",
-                  }}
-                  data-parts-filter={item.id}
-                >
-                  {item.label}{" "}
-                  <span style={{ color: "var(--parts-canvas-muted)" }}>
-                    {filterCounts[item.id]}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+              <Search className="h-3.5 w-3.5" />
+              Search
+            </button>
+          )}
+          <label className="relative">
+            <span className="sr-only">Sort parts</span>
+            <select
+              value={sort}
+              onChange={(event) => setSort(event.target.value as PartsBankSort)}
+              className="appearance-none bg-transparent py-[7px] pr-4 text-sm outline-none"
+              style={{ color: "var(--parts-canvas-muted)" }}
+              aria-label="Sort parts"
+              data-parts-sort
+            >
+              {PARTS_BANK_SORT_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <span
+              className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-xs"
+              style={{ color: "var(--parts-canvas-muted)" }}
+            >
+              ▾
+            </span>
+          </label>
+          <span className="sr-only">{sortLabel}</span>
         </div>
       </div>
 
       {loading && (
-        <p className="text-sm" style={{ color: "var(--parts-canvas-muted)" }}>
+        <p className="mt-8 text-sm" style={{ color: "var(--parts-canvas-muted)" }}>
           Decrypting saved parts…
         </p>
       )}

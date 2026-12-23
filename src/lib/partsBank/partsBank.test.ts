@@ -28,6 +28,7 @@ import {
 } from "./payload";
 import { assertEncryptedBankWrite } from "./server";
 import {
+  bankLinkRemovedFromBank,
   resolveCanonicalBankId,
   snapshotHasUnlinkedNamedParts,
   stampBankPartIdOnNode,
@@ -400,6 +401,103 @@ describe("Parts Bank map compatibility", () => {
     });
     expect(payload.name).toBe("Inner Critic");
     expect(payload.needs).toEqual(["rest"]);
+  });
+});
+
+describe("Permanently deleted map parts", () => {
+  it("does not treat a removed bank link as a new part to save again", () => {
+    const removed = {
+      id: "canvas-rage",
+      type: "part",
+      partId: "bank-rage",
+      data: { name: "Rage", label: "Rage", partId: "bank-rage" },
+    };
+    expect(bankLinkRemovedFromBank(removed, new Set(["bank-other"]))).toBe(true);
+    expect(bankLinkRemovedFromBank(removed, new Set(["bank-rage"]))).toBe(false);
+
+    const neverSaved = {
+      id: "canvas-new",
+      type: "part",
+      data: { name: "New part", label: "New part" },
+    };
+    expect(bankLinkRemovedFromBank(neverSaved, new Set())).toBe(false);
+
+    const canvasIdOnly = {
+      id: "canvas-new",
+      type: "part",
+      partId: "canvas-new",
+      data: { name: "New part", label: "New part", partId: "canvas-new" },
+    };
+    expect(bankLinkRemovedFromBank(canvasIdOnly, new Set())).toBe(false);
+  });
+
+  it("keeps the map node and does not recreate the bank row when the map is saved again", async () => {
+    const { dek } = await ownerBankDek();
+    const bankPart = await createEncryptedBankPart(
+      db,
+      ownerId,
+      await encryptPayload(samplePayload(), dek)
+    );
+    const map = await persistMapWithBankPart(
+      "Still usable",
+      "kept-node",
+      bankPart.id,
+      { name: SENTINEL_NAME, label: SENTINEL_NAME, partId: bankPart.id }
+    );
+
+    await deleteEncryptedBankPart(db, ownerId, bankPart.id);
+    expect(await db.part.findUnique({ where: { id: bankPart.id } })).toBeNull();
+
+    const node = await db.node.findFirst({ where: { mapId: map.id } });
+    expect(node?.bankPartId).toBeNull();
+    expect(node?.ciphertext).toBeTruthy();
+
+    const masterKey = await generateMasterKey(true);
+    const mapDek = await generateMapDek(true);
+    const wrappedMapKey = await wrapMapDek(mapDek, masterKey);
+    const savedAgain = await encryptCanvasSnapshot(
+      {
+        title: "Still usable",
+        nodes: [
+          {
+            id: "kept-node",
+            type: "part",
+            partId: bankPart.id,
+            position: { x: 0, y: 0 },
+            data: {
+              type: "partData",
+              partId: bankPart.id,
+              name: SENTINEL_NAME,
+              label: SENTINEL_NAME,
+            },
+          },
+        ],
+        edges: [],
+        sidebarImpressions: {},
+      },
+      mapDek,
+      wrappedMapKey
+    );
+    await persistEncryptedCanvas(db, ownerId, map.id, savedAgain);
+
+    const listed = await listEncryptedBank(db, ownerId);
+    expect(listed.parts.some((part) => part.id === bankPart.id)).toBe(false);
+
+    const nodeAfter = await db.node.findFirst({ where: { mapId: map.id } });
+    expect(nodeAfter).toBeTruthy();
+    expect(nodeAfter?.ciphertext).toBeTruthy();
+    expect(nodeAfter?.bankPartId).toBeNull();
+    expect(
+      bankLinkRemovedFromBank(
+        {
+          id: "kept-node",
+          type: "part",
+          partId: bankPart.id,
+          data: { name: SENTINEL_NAME, partId: bankPart.id },
+        },
+        new Set(listed.parts.map((part) => part.id))
+      )
+    ).toBe(true);
   });
 });
 

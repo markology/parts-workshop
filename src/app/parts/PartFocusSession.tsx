@@ -349,7 +349,7 @@ export default function PartFocusSession({ partId }: { partId: string }) {
       <button
         type="button"
         onClick={() => void startWorkspace()}
-        className="rounded-full bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+        className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white dark:bg-white dark:text-slate-900"
       >
         Create Workspace (1) →
       </button>

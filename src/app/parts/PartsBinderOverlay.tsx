@@ -41,12 +41,12 @@ export default function PartsBinderOverlay({ open, onClose }: Props) {
         aria-label="Close Parts Binder"
         onClick={onClose}
       />
-      <div className={`parts-nodes-page parts-nodes-dots ${themeClass} relative z-10 flex h-full flex-col overflow-hidden`}>
+      <div
+        className={`parts-nodes-page ${themeClass} relative z-10 flex h-full flex-col overflow-hidden`}
+        style={{ background: "var(--ps-bg)" }}
+      >
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div
-            className="mx-auto w-full"
-            style={{ maxWidth: 1840, padding: "24px 16px 80px" }}
-          >
+          <div className="parts-collection mx-auto w-full max-w-6xl px-6">
             <PartsBinder variant="overlay" onClose={onClose} />
           </div>
         </div>

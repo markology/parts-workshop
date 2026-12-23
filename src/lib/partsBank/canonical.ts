@@ -47,6 +47,22 @@ export function resolveCanonicalBankId(
   return matchExistingBankId(extractPartsBankPayload(node), existing);
 }
 
+/**
+ * A saved map part keeps the bank id on the node after the bank row is
+ * permanently deleted. That id is not the canvas id, and it is no longer
+ * in the bank. Recreating it would put the deleted part back.
+ * A part that has never been saved either has no bank id, or still uses
+ * its own canvas id, so it can still be added to the bank.
+ */
+export function bankLinkRemovedFromBank(
+  node: CanvasNodeLike,
+  existingIds: ReadonlySet<string>
+): boolean {
+  const linked = bankPartIdFromNode(node);
+  if (!linked || existingIds.has(linked)) return false;
+  return linked !== node.id;
+}
+
 export function stampBankPartIdOnNode(
   node: CanvasNodeLike,
   bankPartId: string | null | undefined

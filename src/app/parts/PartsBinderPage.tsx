@@ -15,7 +15,7 @@ export default function PartsBinderPage() {
 
   useEffect(() => {
     const previous = document.body.style.background;
-    document.body.style.background = "";
+    document.body.style.background = "var(--ps-bg)";
     document.body.classList.add("parts-nodes-page");
     return () => {
       document.body.style.background = previous;
@@ -26,13 +26,13 @@ export default function PartsBinderPage() {
   return (
     <VaultUnlockGate>
       <div
-        className="parts-nodes-page parts-nodes-dots"
+        className="parts-nodes-page"
         style={{
           minHeight: "100vh",
-          padding: "24px 16px 80px",
+          background: "var(--ps-bg)",
         }}
       >
-        <div className="mx-auto w-full" style={{ maxWidth: 1840 }}>
+        <div className="parts-collection mx-auto w-full max-w-6xl px-6">
           <PartsBinder />
         </div>
         <Modal
