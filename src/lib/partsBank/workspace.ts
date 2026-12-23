@@ -6,6 +6,7 @@ import type {
 import type { CanvasSnapshot } from "@/lib/canvasAdapter/types";
 
 const PART_CARD_ROW = 560;
+const PART_CARD_COL = 500;
 
 /** Same wrapper style createNode puts on a workspace part. */
 export const WORKSPACE_PART_NODE_STYLE = {
@@ -16,10 +17,23 @@ export const WORKSPACE_PART_NODE_STYLE = {
   borderRadius: 25,
 };
 
-export function partNodePosition(index: number): { x: number; y: number } {
+/** Two columns for a handful of parts, three once a taller stack would not fit. */
+export function partGridColumns(count: number): number {
+  if (count <= 1) return 1;
+  if (count <= 4) return 2;
+  return 3;
+}
+
+export function partNodePosition(
+  index: number,
+  count = 1
+): { x: number; y: number } {
+  const columns = partGridColumns(count);
+  const column = index % columns;
+  const row = Math.floor(index / columns);
   return {
-    x: 80,
-    y: 80 + index * PART_CARD_ROW,
+    x: 80 + column * PART_CARD_COL,
+    y: 80 + row * PART_CARD_ROW,
   };
 }
 
@@ -66,7 +80,7 @@ export function buildWorkspaceSnapshotFromBankParts(
       id: canvasId,
       type: "part",
       partId: entry.partId,
-      position: partNodePosition(index),
+      position: partNodePosition(index, entries.length),
       style: { ...WORKSPACE_PART_NODE_STYLE },
       data: {
         ...imported,

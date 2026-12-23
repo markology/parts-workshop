@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ReactFlowProvider } from "@xyflow/react";
 import { Pin } from "lucide-react";
 import PartNode from "@/features/workspace/components/Nodes/PartNode/PartNode";
@@ -18,13 +19,19 @@ import {
   type DecryptedPartsBankEntry,
 } from "@/lib/partsBank";
 import { toast } from "react-hot-toast";
-import PartsCollectionSidebar from "./PartsCollectionSidebar";
+import PartsCollectionSidebar, {
+  PartsCollectionTopActions,
+} from "./PartsCollectionSidebar";
 import "./partsNodes.css";
 
 type Props = {
   entries: DecryptedPartsBankEntry[];
   archived: boolean;
   onChanged: () => Promise<void> | void;
+  selecting?: boolean;
+  selectedIds?: string[];
+  onToggleSelect?: (partId: string) => void;
+  onBeginWorkspaceSelect?: (partId?: string) => void;
 };
 
 function toWorkshopNodes(entries: DecryptedPartsBankEntry[]) {
@@ -39,7 +46,16 @@ function toWorkshopNodes(entries: DecryptedPartsBankEntry[]) {
   });
 }
 
-function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
+function PartsNodeGridInner({
+  entries,
+  archived,
+  onChanged,
+  selecting = false,
+  selectedIds = [],
+  onToggleSelect,
+  onBeginWorkspaceSelect,
+}: Props) {
+  const router = useRouter();
   const nodes = useMemo(() => toWorkshopNodes(entries), [entries]);
   const selectedPartId = useUIStore((s) => s.selectedPartId);
   const setSelectedPartId = useUIStore((s) => s.setSelectedPartId);
@@ -47,6 +63,7 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
   const slotRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const gridRef = useRef<HTMLDivElement | null>(null);
   const flowKey = entries.map((entry) => entry.partId).join("|");
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
   useMemo(() => {
     useWorkingStore.getState().setState({
@@ -55,6 +72,12 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
       edges: [],
     });
   }, [nodes]);
+
+  useEffect(() => {
+    if (selecting && selectedPartId) {
+      setSelectedPartId(undefined);
+    }
+  }, [selecting, selectedPartId, setSelectedPartId]);
 
   useEffect(() => {
     if (
@@ -82,9 +105,10 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
       if (state.journalTarget?.type !== "node") return;
       const nodeId = state.journalTarget.nodeId;
       useJournalStore.getState().closeJournal();
+      if (selecting) return;
       useUIStore.getState().setSelectedPartId(nodeId);
     });
-  }, []);
+  }, [selecting]);
 
   useEffect(() => {
     const fitSlots = () => {
@@ -145,7 +169,18 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
     }
   };
 
+  const startWorkspaceSelect = (partId: string) => {
+    setSelectedPartId(undefined);
+    if (onBeginWorkspaceSelect) {
+      onBeginWorkspaceSelect(partId);
+      return;
+    }
+    router.push("/parts?new=1");
+  };
+
   const selectedEntry = entries.find((entry) => entry.partId === selectedPartId);
+  const selectedArchived =
+    archived || (selectedEntry ? !isActiveBankStatus(selectedEntry.status) : false);
 
   return (
     <FlowNodesProvider key={flowKey}>
@@ -162,27 +197,60 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
             entry,
             entry.partId
           ) as PartNodeData;
+          const canSelect =
+            selecting && !archived && isActiveBankStatus(entry.status);
+          const isChosen = selectedSet.has(entry.partId);
           return (
-            <div key={entry.partId} className="parts-node-cell" data-parts-node={entry.partId}>
+            <div
+              key={entry.partId}
+              className={`parts-node-cell${selecting ? " is-selecting" : ""}${
+                isChosen ? " is-chosen" : ""
+              }`}
+              data-parts-node={entry.partId}
+            >
               {entry.pinned && isActiveBankStatus(entry.status) ? (
                 <span className="parts-node-pin" aria-hidden="true" data-parts-pin-mark>
                   <Pin className="h-4 w-4" />
                 </span>
               ) : null}
-              <div
-                className="parts-node-scale-slot"
-                ref={(el) => {
-                  slotRefs.current[entry.partId] = el;
-                }}
-              >
-                <div className="parts-node-scale">
-                  <div className="parts-node-shadow">
-                    {/* Workspace part nodes carry textAlign: right on the React Flow wrapper. */}
-                    <div className="parts-node-workspace-align">
-                      <PartNode partId={entry.partId} data={data} />
+              <div className="parts-node-select-wrap">
+                <div
+                  className="parts-node-scale-slot"
+                  ref={(el) => {
+                    slotRefs.current[entry.partId] = el;
+                  }}
+                >
+                  <div className="parts-node-scale">
+                    {isChosen ? (
+                      <span
+                        className="parts-node-select-mark"
+                        aria-hidden="true"
+                        data-parts-select-mark
+                      />
+                    ) : null}
+                    <div className="parts-node-shadow">
+                      {/* Workspace part nodes carry textAlign: right on the React Flow wrapper. */}
+                      <div className="parts-node-workspace-align">
+                        <PartNode partId={entry.partId} data={data} />
+                      </div>
                     </div>
                   </div>
                 </div>
+                {canSelect ? (
+                  <button
+                    type="button"
+                    className="parts-node-select-hit"
+                    aria-pressed={isChosen}
+                    aria-label={`${isChosen ? "Deselect" : "Select"} ${entry.name}`}
+                    data-parts-select-node={entry.partId}
+                    onClick={() => onToggleSelect?.(entry.partId)}
+                  />
+                ) : selecting ? (
+                  <span
+                    className="parts-node-select-hit is-blocked"
+                    aria-hidden="true"
+                  />
+                ) : null}
               </div>
               {archived && (
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -219,17 +287,26 @@ function PartsNodeGridInner({ entries, archived, onChanged }: Props) {
           );
         })}
       </div>
-      {selectedPartId && selectedEntry ? (
+      {selectedPartId && selectedEntry && !selecting ? (
         <PartDetailPanel
           readOnly
+          collectionTopActions={
+            <PartsCollectionTopActions
+              entry={selectedEntry}
+              archived={selectedArchived}
+              busy={busyId === selectedEntry.partId}
+              onChanged={onChanged}
+            />
+          }
           collectionSidebar={
             <PartsCollectionSidebar
               entry={selectedEntry}
-              archived={archived || !isActiveBankStatus(selectedEntry.status)}
+              archived={selectedArchived}
               busy={busyId === selectedEntry.partId}
               onChanged={onChanged}
               onRestore={() => void restore(selectedEntry.partId)}
               onDelete={() => void permanentlyDelete(selectedEntry)}
+              onNewWorkspace={() => startWorkspaceSelect(selectedEntry.partId)}
             />
           }
         />

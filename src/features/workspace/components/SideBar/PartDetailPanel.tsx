@@ -92,9 +92,11 @@ const isMac = () => {
 const PartDetailPanel = ({
   readOnly = false,
   collectionSidebar,
+  collectionTopActions,
 }: {
   readOnly?: boolean;
   collectionSidebar?: React.ReactNode;
+  collectionTopActions?: React.ReactNode;
 } = {}) => {
   const selectedPartId = useUIStore((s) => s.selectedPartId);
   const setSelectedPartId = useUIStore((s) => s.setSelectedPartId);
@@ -884,6 +886,11 @@ const PartDetailPanel = ({
                       "Untitled"}
                   </h2>
                 </div>
+                {collectionTopActions ? (
+                  <div className="shrink-0 border-b border-[var(--theme-border)]">
+                    {collectionTopActions}
+                  </div>
+                ) : null}
                 <nav className={`${collectionSidebar ? "shrink-0" : "min-h-0 flex-1"} overflow-y-auto px-5 py-5 space-y-2 overflow-x-visible`}>
                   <button
                     onClick={() => scrollToSection(infoRef, "info")}
@@ -962,7 +969,7 @@ const PartDetailPanel = ({
                   </button>
                 </nav>
                 {collectionSidebar ? (
-                  <div className="mt-auto flex min-h-0 flex-1 flex-col border-t border-[var(--theme-border)]">
+                  <div className="flex min-h-0 flex-1 flex-col border-t border-[var(--theme-border)]">
                     {collectionSidebar}
                   </div>
                 ) : null}
@@ -977,11 +984,14 @@ const PartDetailPanel = ({
                   : ""
               } pl-8 overflow-hidden max-h-[85vh] pr-[15px] pt-[20px] pb-[20px]`}
             >
-              {collectionSidebar && windowWidth > 0 && windowWidth < 800 ? (
+              {(collectionTopActions || collectionSidebar) &&
+              windowWidth > 0 &&
+              windowWidth < 800 ? (
                 <div
                   className="mb-3 mr-[15px] flex max-h-[42%] min-h-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--theme-border)]"
                   data-parts-phone-actions
                 >
+                  {collectionTopActions}
                   {collectionSidebar}
                 </div>
               ) : null}
