@@ -127,7 +127,7 @@ export default function PartsCollectionSidebar({
 
   return (
     <div
-      className="flex min-h-0 flex-col gap-3 px-4 pb-4 pt-2"
+      className="flex min-h-0 flex-1 flex-col gap-2 px-3 pb-3 pt-2"
       data-parts-collection-actions
     >
       {locked ? (
@@ -139,24 +139,24 @@ export default function PartsCollectionSidebar({
         <p className="text-sm text-rose-500">{loadError}</p>
       ) : null}
       {!locked && !loadError && workspaces.length > 0 ? (
-        <div className="flex min-h-0 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col">
           <p
-            className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide"
+            className="mb-1 shrink-0 px-1 text-xs font-semibold uppercase tracking-wide"
             style={{ color: "var(--theme-text-muted)" }}
           >
             In these workspaces
           </p>
-          <div className="max-h-40 overflow-y-auto" data-parts-workspace-list>
+          <div className="min-h-0 flex-1 overflow-y-auto" data-parts-workspace-list>
             {workspaces.map((workspace) => (
               <button
                 key={workspace.id}
                 type="button"
                 onClick={() => router.push(`/workspace/${workspace.id}`)}
-                className="flex h-[42px] w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium"
+                className="flex min-h-[36px] w-full items-center gap-2 rounded-xl px-2 text-left text-sm font-medium max-[799px]:min-h-[44px]"
                 style={{ color: "var(--theme-text-primary)" }}
                 data-parts-workspace={workspace.id}
               >
-                <Map className="h-[18px] w-[18px] shrink-0 opacity-70" />
+                <Map className="h-4 w-4 shrink-0 opacity-70" />
                 <span className="min-w-0 flex-1 truncate">{workspace.title}</span>
                 <ChevronRight className="h-4 w-4 shrink-0 opacity-60" />
               </button>
@@ -168,7 +168,7 @@ export default function PartsCollectionSidebar({
         type="button"
         disabled={pending}
         onClick={() => void startWorkspace()}
-        className="flex min-h-[42px] w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium"
+        className="flex min-h-[36px] w-full shrink-0 items-center gap-2 rounded-xl px-2 text-left text-sm font-medium max-[799px]:min-h-[44px]"
         style={{ color: "var(--theme-text-secondary)" }}
         data-parts-new-workspace
       >
@@ -178,8 +178,7 @@ export default function PartsCollectionSidebar({
       <button
         type="button"
         onClick={() => router.push(`/parts/${entry.partId}/focus`)}
-        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-white"
-        style={{ background: "var(--theme-accent, #396bbc)" }}
+        className="parts-focus-button flex w-full shrink-0 items-center justify-center gap-2 rounded-full text-sm font-semibold text-white"
         data-parts-start-focus
       >
         <Play className="h-4 w-4" />
@@ -189,21 +188,18 @@ export default function PartsCollectionSidebar({
         type="button"
         disabled={pending}
         onClick={() => void togglePin()}
-        className="flex items-center gap-3 text-left text-sm font-medium"
+        className="flex shrink-0 items-center gap-2 text-left text-sm font-medium max-[799px]:min-h-[44px]"
         style={{ color: "var(--theme-text-secondary)" }}
         aria-pressed={entry.pinned}
         data-parts-pin-toggle
       >
         <span
-          className="flex h-[42px] w-[42px] items-center justify-center rounded-full"
-          style={{
-            background: entry.pinned
-              ? "var(--theme-accent, #396bbc)"
-              : "var(--theme-surface)",
-            color: entry.pinned ? "#ffffff" : "var(--theme-text-primary)",
-          }}
+          className={`parts-pin-button flex shrink-0 items-center justify-center rounded-full ${
+            entry.pinned ? "is-on" : ""
+          }`}
+          data-parts-pin-button
         >
-          <Pin className="h-4 w-4" />
+          <Pin className="h-4 w-4" fill={entry.pinned ? "currentColor" : "none"} />
         </span>
         <span>{entry.pinned ? "Pinned to dashboard" : "Pin to dashboard"}</span>
       </button>

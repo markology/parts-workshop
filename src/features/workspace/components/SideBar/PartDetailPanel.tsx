@@ -873,7 +873,7 @@ const PartDetailPanel = ({
             {/* Table of Contents - Left Column */}
             {windowWidth >= 800 && (
               <div
-                className={`${collectionSidebar ? "w-[280px]" : "w-52"} flex-shrink-0 flex flex-col border-r overflow-visible bg-[var(--theme-part-detail-nav-bg)] border-r-[var(--theme-border)]`}
+                className={`${collectionSidebar ? "w-[220px]" : "w-52"} flex-shrink-0 flex flex-col border-r ${collectionSidebar ? "min-h-0 overflow-hidden" : "overflow-visible"} bg-[var(--theme-part-detail-nav-bg)] border-r-[var(--theme-border)]`}
               >
                 {/* Part Name Header */}
                 <div className="px-5 pt-5 pb-3 border-b bg-[var(--theme-card)] border-b-[var(--theme-border)]">
@@ -884,7 +884,7 @@ const PartDetailPanel = ({
                       "Untitled"}
                   </h2>
                 </div>
-                <nav className="min-h-0 flex-1 overflow-y-auto px-5 py-5 space-y-2 overflow-x-visible">
+                <nav className={`${collectionSidebar ? "shrink-0" : "min-h-0 flex-1"} overflow-y-auto px-5 py-5 space-y-2 overflow-x-visible`}>
                   <button
                     onClick={() => scrollToSection(infoRef, "info")}
                     className={`w-full text-left px-3.5 py-2.5 rounded-lg text-sm font-medium transition-none ${
@@ -962,7 +962,7 @@ const PartDetailPanel = ({
                   </button>
                 </nav>
                 {collectionSidebar ? (
-                  <div className="mt-auto shrink-0 border-t border-[var(--theme-border)]">
+                  <div className="mt-auto flex min-h-0 flex-1 flex-col border-t border-[var(--theme-border)]">
                     {collectionSidebar}
                   </div>
                 ) : null}
@@ -979,7 +979,7 @@ const PartDetailPanel = ({
             >
               {collectionSidebar && windowWidth > 0 && windowWidth < 800 ? (
                 <div
-                  className="mb-3 max-h-[42%] shrink-0 overflow-y-auto rounded-2xl border border-[var(--theme-border)]"
+                  className="mb-3 mr-[15px] flex max-h-[42%] min-h-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--theme-border)]"
                   data-parts-phone-actions
                 >
                   {collectionSidebar}

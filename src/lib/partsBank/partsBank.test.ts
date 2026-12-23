@@ -858,6 +858,10 @@ describe("Start a workspace from Parts Bank", () => {
     expect(secondPos.y - firstPos.y).toBeGreaterThanOrEqual(480);
     expect(lightSnapshot.nodes[0]?.data?.scratchpad).toBe("");
     expect(fullSnapshot.nodes[0]?.data?.scratchpad).toBe(SENTINEL_SCRATCHPAD);
+    expect(lightSnapshot.nodes[0]?.style).toMatchObject({
+      textAlign: "right",
+      borderRadius: 25,
+    });
 
     const masterKey = await generateMasterKey(true);
     const mapDek = await generateMapDek(true);

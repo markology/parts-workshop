@@ -23,7 +23,7 @@
 }
 
 .parts-collection {
-  padding-top: 52px;
+  padding-top: 41px;
   padding-bottom: 80px;
 }
 
@@ -41,10 +41,10 @@
 }
 
 .parts-collection-title {
-  margin: 16px 0 0;
-  font-size: 40px;
+  margin: 9px 0 0;
+  font-size: 32px;
   font-weight: 600;
-  line-height: 48px;
+  line-height: 38px;
   letter-spacing: -0.02em;
   color: var(--parts-canvas-ink);
 }
@@ -54,10 +54,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  height: 76px;
-  margin-top: 28px;
-  padding: 0 18px 0 12px;
-  border-radius: 22px;
+  height: 60px;
+  margin-top: 22px;
+  padding: 0 14px 0 10px;
+  border-radius: 17px;
   background: var(--parts-canvas-bar);
   box-shadow: var(--parts-canvas-bar-shadow);
 }
@@ -79,10 +79,10 @@
 .parts-node-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  column-gap: 34px;
-  row-gap: 34px;
+  column-gap: 27px;
+  row-gap: 27px;
   align-items: start;
-  margin-top: 36px;
+  margin-top: 28px;
 }
 
 .parts-node-cell {
@@ -103,8 +103,13 @@
 }
 
 .theme-light .parts-node-pin,
-.parts-nodes-page:not(.dark) .parts-node-pin {
+html.light .parts-node-pin {
   color: #334155;
+}
+
+html.dark .parts-node-pin,
+.theme-dark .parts-node-pin {
+  color: #f8fafc;
 }
 
 .parts-node-shadow {
@@ -139,6 +144,49 @@
   transform-origin: top left;
 }
 
+.parts-focus-button {
+  height: 38px;
+  background-image: var(--button-jazz-gradient);
+}
+
+.parts-pin-button {
+  width: 33px;
+  height: 33px;
+  border: 1px solid var(--theme-border, rgba(148, 163, 184, 0.45));
+  background: var(--theme-surface, #ffffff);
+  color: var(--theme-text-primary, #1e293b);
+}
+
+html.dark .parts-pin-button.is-on,
+.theme-dark .parts-pin-button.is-on {
+  border-color: transparent;
+  background: #924949;
+  color: #ffffff;
+}
+
+html.light .parts-pin-button.is-on,
+.theme-light .parts-pin-button.is-on {
+  border: 2px solid #924949;
+  background: #ffffff;
+  color: #924949;
+}
+
+@media (max-width: 799px) {
+  .parts-focus-button,
+  .parts-pin-button {
+    min-height: 44px;
+  }
+
+  .parts-focus-button {
+    height: 44px;
+  }
+
+  .parts-pin-button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 .parts-pinned-scope {
   min-width: 0;
 }
@@ -160,7 +208,7 @@
 
   .parts-collection-title {
     font-size: 32px;
-    line-height: 40px;
+    line-height: 38px;
   }
 
   .parts-collection-bar {
