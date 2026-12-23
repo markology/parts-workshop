@@ -13,6 +13,7 @@ import {
   type DecryptedPartsBankEntry,
 } from "@/lib/partsBank";
 import { IMPRESSION_BUCKETS, type ImpressionBucket } from "@/lib/partsBank/types";
+import "./partsCards.css";
 
 type ImpressionItem = {
   id: string;
@@ -196,14 +197,18 @@ export default function PartFocusSession({ partId }: { partId: string }) {
   };
 
   if (loading) {
-    return <p className="text-sm text-slate-600">Opening Focus Session…</p>;
+    return (
+      <p className="text-sm text-slate-600 dark:text-slate-300">
+        Opening Focus Session…
+      </p>
+    );
   }
 
   if (error || !entry) {
     return (
       <div className="space-y-3">
-        <p className="text-sm text-rose-700">{error || "Part not found."}</p>
-        <Link href="/parts" className="text-sm font-medium text-slate-700">
+        <p className="text-sm text-rose-700 dark:text-rose-300">{error || "Part not found."}</p>
+        <Link href="/parts" className="text-sm font-medium text-slate-700 dark:text-slate-200">
           Back to Parts
         </Link>
       </div>
@@ -215,12 +220,12 @@ export default function PartFocusSession({ partId }: { partId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/parts"
-          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700"
+          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 dark:border-white/10 dark:bg-[#212529] dark:text-slate-100"
         >
           <ArrowLeft className="h-4 w-4" />
           Parts
         </Link>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-500 dark:text-slate-400">
           {saveState === "saving"
             ? "Saving…"
             : saveState === "saved"
@@ -230,61 +235,61 @@ export default function PartFocusSession({ partId }: { partId: string }) {
       </div>
 
       <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
           Open Focus Session
         </p>
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
-          className="mt-2 w-full bg-transparent text-3xl font-semibold text-slate-900 outline-none"
+          className="mt-2 w-full bg-transparent text-3xl font-semibold text-slate-900 outline-none dark:text-white"
         />
       </div>
 
       {!isActiveBankStatus(entry.status) && (
-        <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
           This part is archived. Restore it from Archived to keep editing.
         </p>
       )}
 
       <label className="block space-y-2">
-        <span className="text-sm font-semibold text-slate-900">About this part</span>
+        <span className="text-sm font-semibold text-slate-900 dark:text-white">About this part</span>
         <textarea
           value={scratchpad}
           onChange={(event) => setScratchpad(event.target.value)}
           rows={5}
-          className="w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm"
+          className="ps-field w-full rounded-2xl px-3 py-2 text-sm"
         />
       </label>
 
       <div className="grid gap-4 md:grid-cols-3">
         <label className="block space-y-2">
-          <span className="text-sm font-semibold text-slate-900">Needs</span>
+          <span className="text-sm font-semibold text-slate-900 dark:text-white">Needs</span>
           <textarea
             value={needs}
             onChange={(event) => setNeeds(event.target.value)}
             rows={5}
             placeholder="One per line"
-            className="w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm"
+            className="ps-field w-full rounded-2xl px-3 py-2 text-sm"
           />
         </label>
         <label className="block space-y-2">
-          <span className="text-sm font-semibold text-slate-900">Fears</span>
+          <span className="text-sm font-semibold text-slate-900 dark:text-white">Fears</span>
           <textarea
             value={fears}
             onChange={(event) => setFears(event.target.value)}
             rows={5}
             placeholder="One per line"
-            className="w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm"
+            className="ps-field w-full rounded-2xl px-3 py-2 text-sm"
           />
         </label>
         <label className="block space-y-2">
-          <span className="text-sm font-semibold text-slate-900">Insights</span>
+          <span className="text-sm font-semibold text-slate-900 dark:text-white">Insights</span>
           <textarea
             value={insights}
             onChange={(event) => setInsights(event.target.value)}
             rows={5}
             placeholder="One per line"
-            className="w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm"
+            className="ps-field w-full rounded-2xl px-3 py-2 text-sm"
           />
         </label>
       </div>
@@ -293,16 +298,16 @@ export default function PartFocusSession({ partId }: { partId: string }) {
         {IMPRESSION_BUCKETS.map((bucket) => (
           <div
             key={bucket}
-            className="rounded-2xl border border-slate-200 bg-white p-4"
+            className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-[#212529]"
           >
-            <h2 className="text-sm font-semibold text-slate-900">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
               {BUCKET_LABELS[bucket]}
             </h2>
             <ul className="mt-2 space-y-1">
               {impressions[bucket].map((item) => (
                 <li
                   key={item.id}
-                  className="flex items-center justify-between gap-2 text-sm text-slate-700"
+                  className="flex items-center justify-between gap-2 text-sm text-slate-700 dark:text-slate-200"
                 >
                   <span>{item.data.label}</span>
                   <button
@@ -313,7 +318,7 @@ export default function PartFocusSession({ partId }: { partId: string }) {
                         [bucket]: prev[bucket].filter((row) => row.id !== item.id),
                       }))
                     }
-                    className="text-xs text-slate-400"
+                    className="text-xs text-slate-400 dark:text-slate-500"
                   >
                     Remove
                   </button>
@@ -327,12 +332,12 @@ export default function PartFocusSession({ partId }: { partId: string }) {
                   setDrafts((prev) => ({ ...prev, [bucket]: event.target.value }))
                 }
                 placeholder={`Add ${BUCKET_LABELS[bucket].toLowerCase()}`}
-                className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-sm"
+                className="ps-field w-full rounded-full px-3 py-1.5 text-sm"
               />
               <button
                 type="button"
                 onClick={() => addImpression(bucket)}
-                className="rounded-full bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
+                className="rounded-full bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white dark:bg-white dark:text-slate-900"
               >
                 Add
               </button>

@@ -27,6 +27,7 @@ import {
 } from "@/lib/partsBank";
 import PartInspectModal from "./PartInspectModal";
 import PartMoodCard from "./PartMoodCard";
+import "./partsCards.css";
 
 type RoleFilter = "all" | "protectors" | "exiles" | "archived";
 type TransformMode = "role" | "mood" | "merge" | "split" | null;
@@ -374,12 +375,12 @@ export default function PartsBinder({
               <button
                 type="button"
                 onClick={onClose}
-                className="hover:text-[#3f3a34]"
+                className="hover:opacity-80"
                 style={{
                   fontSize: 11.5,
                   fontWeight: 600,
                   letterSpacing: "0.08em",
-                  color: "#8B857B",
+                  color: "var(--ps-muted)",
                 }}
                 aria-label="Close Parts Binder"
                 data-parts-binder-close
@@ -389,12 +390,12 @@ export default function PartsBinder({
             ) : (
               <Link
                 href="/dashboard"
-                className="hover:text-[#3f3a34]"
+                className="hover:opacity-80"
                 style={{
                   fontSize: 11.5,
                   fontWeight: 600,
                   letterSpacing: "0.08em",
-                  color: "#8B857B",
+                  color: "var(--ps-muted)",
                 }}
                 data-parts-binder-back
               >
@@ -407,7 +408,7 @@ export default function PartsBinder({
                 fontSize: 26,
                 fontWeight: 600,
                 letterSpacing: "-0.02em",
-                color: "#1C1A17",
+                color: "var(--ps-ink)",
               }}
             >
               Your Parts
@@ -423,14 +424,24 @@ export default function PartsBinder({
                   if (!query.trim()) setSearchOpen(false);
                 }}
                 placeholder="Search parts..."
-                className="w-[170px] max-w-[min(170px,calc(100vw-8.5rem))] rounded-full border border-[rgba(30,28,24,0.10)] bg-white/70 px-[13px] py-[7px] text-sm text-[#3f3a34] outline-none"
+                className="w-[170px] max-w-[min(170px,calc(100vw-8.5rem))] rounded-full px-[13px] py-[7px] text-sm outline-none"
+                style={{
+                  border: "1px solid var(--ps-search-border)",
+                  background: "var(--ps-search-input-bg)",
+                  color: "var(--ps-input-text)",
+                }}
                 data-parts-search-input
               />
             ) : (
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(30,28,24,0.10)] bg-white/50 px-[13px] py-[7px] text-sm text-[#6b645c]"
+                className="inline-flex items-center gap-1.5 rounded-full px-[13px] py-[7px] text-sm"
+                style={{
+                  border: "1px solid var(--ps-search-border)",
+                  background: "var(--ps-search-bg)",
+                  color: "var(--ps-search-text)",
+                }}
                 data-parts-search
               >
                 <Search className="h-3.5 w-3.5" />
@@ -442,7 +453,8 @@ export default function PartsBinder({
               <select
                 value={sort}
                 onChange={(event) => setSort(event.target.value as PartsBankSort)}
-                className="appearance-none bg-transparent py-[7px] pr-4 text-sm text-[#6b645c] outline-none"
+                className="appearance-none bg-transparent py-[7px] pr-4 text-sm outline-none"
+                style={{ color: "var(--ps-search-text)" }}
                 aria-label="Sort parts"
                 data-parts-sort
               >
@@ -452,7 +464,10 @@ export default function PartsBinder({
                   </option>
                 ))}
               </select>
-              <span className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-xs text-[#8a837a]">
+              <span
+                className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-xs"
+                style={{ color: "var(--ps-muted-2)" }}
+              >
                 ▾
               </span>
             </label>
@@ -475,46 +490,50 @@ export default function PartsBinder({
                   aria-pressed={active}
                   className="rounded-full px-3 py-1.5 text-sm"
                   style={{
-                    background: active ? "#FFFFFF" : "transparent",
+                    background: active ? "var(--ps-tab-active)" : "transparent",
                     border: active
-                      ? "1px solid rgba(30,28,24,0.14)"
+                      ? "1px solid var(--ps-tab-border)"
                       : "1px solid transparent",
                     boxShadow: active ? "0 2px 6px rgba(0,0,0,0.06)" : "none",
-                    color: active ? "#2a2622" : "#8a837a",
+                    color: active ? "var(--ps-ink-soft)" : "var(--ps-muted-2)",
                   }}
                   data-parts-filter={item.id}
                 >
                   {item.label}{" "}
-                  <span className="text-[#b0a89e]">{filterCounts[item.id]}</span>
+                  <span style={{ color: "var(--ps-count)" }}>{filterCounts[item.id]}</span>
                 </button>
               );
             })}
           </div>
           <p
-            className="hidden text-[#8a837a] md:block"
-            style={{ fontSize: 12.5 }}
+            className="hidden md:block"
+            style={{ fontSize: 12.5, color: "var(--ps-hint)" }}
           >
             Click a card to open · Drag one card onto another to merge
           </p>
         </div>
       </div>
 
-      {loading && <p className="text-sm text-slate-600">Decrypting saved parts…</p>}
+      {loading && (
+        <p className="text-sm" style={{ color: "var(--ps-muted-2)" }}>
+          Decrypting saved parts…
+        </p>
+      )}
 
       {!loading && locked && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-100">
           {error}
         </div>
       )}
 
       {!loading && error && !locked && (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-100">
           {error}
         </div>
       )}
 
       {!loading && !error && visible.length === 0 && filter === "archived" && (
-        <p className="py-10 text-center text-sm text-slate-600">
+        <p className="py-10 text-center text-sm" style={{ color: "var(--ps-muted-2)" }}>
           No archived parts yet.
         </p>
       )}
@@ -569,11 +588,12 @@ export default function PartsBinder({
               type="button"
               disabled={busy}
               onClick={() => void createNewPart()}
-              className="flex h-[248px] w-full flex-col items-center justify-center gap-2 text-[#6b645c] disabled:opacity-50"
+              className="flex h-[248px] w-full flex-col items-center justify-center gap-2 disabled:opacity-50"
               style={{
                 borderRadius: 18,
-                border: "1.5px dashed rgba(30,28,24,0.22)",
+                border: "1.5px dashed var(--ps-new-border)",
                 background: "transparent",
+                color: "var(--ps-search-text)",
               }}
               data-parts-new
             >
@@ -586,7 +606,11 @@ export default function PartsBinder({
 
       {selectionMode && (
         <div
-          className="fixed bottom-6 left-1/2 z-[60] flex w-[min(100%-1.5rem,42rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-full border border-slate-200 bg-white/95 px-3 py-2 shadow-[0_18px_40px_rgba(15,23,42,0.18)]"
+          className="fixed bottom-6 left-1/2 z-[60] flex w-[min(100%-1.5rem,42rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-full px-3 py-2 shadow-[0_18px_40px_rgba(15,23,42,0.18)]"
+          style={{
+            border: "1px solid var(--ps-card-border)",
+            background: "var(--ps-dock)",
+          }}
           data-parts-bank-action-dock
         >
           <button
@@ -594,7 +618,9 @@ export default function PartsBinder({
             onClick={() => setImportMode("light")}
             aria-pressed={importMode === "light"}
             className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-              importMode === "light" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700"
+              importMode === "light"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"
             }`}
           >
             Light
@@ -604,7 +630,9 @@ export default function PartsBinder({
             onClick={() => setImportMode("full")}
             aria-pressed={importMode === "full"}
             className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-              importMode === "full" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700"
+              importMode === "full"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"
             }`}
           >
             Full
@@ -622,7 +650,12 @@ export default function PartsBinder({
               type="button"
               disabled={busy}
               onClick={() => openMerge(checkedIds)}
-              className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
+              className="rounded-full px-3 py-1.5 text-xs font-semibold"
+              style={{
+                border: "1px solid var(--ps-card-border)",
+                background: "var(--ps-field)",
+                color: "var(--ps-ink-soft)",
+              }}
             >
               Merge Parts
             </button>
@@ -630,7 +663,8 @@ export default function PartsBinder({
           <button
             type="button"
             onClick={() => setCheckedIds([])}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-white/10"
+            style={{ color: "var(--ps-muted-2)" }}
             aria-label="Clear"
           >
             <X className="h-4 w-4" />
@@ -685,12 +719,12 @@ export default function PartsBinder({
                   value={roleName}
                   onChange={(event) => setRoleName(event.target.value)}
                   placeholder="Name"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  className="ps-field w-full rounded-xl px-3 py-2 text-sm"
                 />
                 <select
                   value={roleType}
                   onChange={(event) => setRoleType(event.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  className="ps-field w-full rounded-xl px-3 py-2 text-sm"
                 >
                   <option value="manager">manager</option>
                   <option value="firefighter">firefighter</option>
@@ -702,19 +736,19 @@ export default function PartsBinder({
                     value={roleCustomType}
                     onChange={(event) => setRoleCustomType(event.target.value)}
                     placeholder="Custom role"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="ps-field w-full rounded-xl px-3 py-2 text-sm"
                   />
                 )}
                 <input
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
                   placeholder="Optional note"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  className="ps-field w-full rounded-xl px-3 py-2 text-sm"
                 />
                 <button
                   type="submit"
                   disabled={busy}
-                  className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
+                  className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white dark:bg-white dark:text-slate-900"
                 >
                   Save Role
                 </button>
@@ -744,7 +778,7 @@ export default function PartsBinder({
                         )
                       }
                       placeholder={`Part ${index + 1} name`}
-                      className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                      className="ps-field rounded-xl px-3 py-2 text-sm"
                     />
                     <select
                       value={row.partType}
@@ -757,7 +791,7 @@ export default function PartsBinder({
                           )
                         )
                       }
-                      className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                      className="ps-field rounded-xl px-3 py-2 text-sm"
                     >
                       <option value="manager">manager</option>
                       <option value="firefighter">firefighter</option>
@@ -769,7 +803,7 @@ export default function PartsBinder({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
+                  className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white dark:bg-white dark:text-slate-900"
                 >
                   Split Part
                 </button>
@@ -791,15 +825,18 @@ export default function PartsBinder({
             }}
           />
           <form
-            className="relative w-full space-y-3 rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-md sm:rounded-3xl"
+            className="relative w-full space-y-3 rounded-t-3xl p-5 shadow-2xl sm:max-w-md sm:rounded-3xl"
+            style={{ background: "var(--ps-panel)", color: "var(--ps-ink)" }}
             data-parts-merge-modal
             onSubmit={(event) => {
               event.preventDefault();
               void runMerge();
             }}
           >
-            <h3 className="text-xl font-semibold text-slate-900">Merge Parts</h3>
-            <p className="text-sm text-slate-600">
+            <h3 className="text-xl font-semibold" style={{ color: "var(--ps-ink)" }}>
+              Merge Parts
+            </h3>
+            <p className="text-sm" style={{ color: "var(--ps-muted-2)" }}>
               {entries
                 .filter((entry) => mergeIds.includes(entry.partId))
                 .map((entry) => entry.name)
@@ -809,13 +846,13 @@ export default function PartsBinder({
               value={mergeName}
               onChange={(event) => setMergeName(event.target.value)}
               placeholder="Unified name"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+              className="ps-field w-full rounded-xl px-3 py-2 text-sm"
             />
             <input
               value={note}
               onChange={(event) => setNote(event.target.value)}
               placeholder="Optional note"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+              className="ps-field w-full rounded-xl px-3 py-2 text-sm"
             />
             <div className="flex gap-2">
               <button
@@ -824,14 +861,14 @@ export default function PartsBinder({
                   setTransform(null);
                   setMergeIds([]);
                 }}
-                className="rounded-full bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700"
+                className="rounded-full bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={busy || mergeIds.length < 2}
-                className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-slate-900"
               >
                 Merge Parts
               </button>

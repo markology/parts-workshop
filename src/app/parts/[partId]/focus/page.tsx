@@ -18,7 +18,10 @@ export default async function PartFocusPage({
   return (
     <ProtectedRoute>
       <VaultUnlockGate>
-        <div className="min-h-screen bg-gradient-to-b from-sky-50 via-indigo-50 to-rose-50 text-gray-900">
+        <div
+          className="min-h-screen text-gray-900 dark:text-white"
+          style={{ background: "var(--ps-bg)" }}
+        >
           <PageHeader pageName="Focus Session" showDashboard={true} />
           <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
             <PartFocusSession partId={partId} />

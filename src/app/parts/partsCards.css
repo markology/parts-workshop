@@ -78,3 +78,18 @@
 .ps-panel-unfurl {
   animation: psPanelUnfurl 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
+
+.ps-field {
+  background: var(--ps-field);
+  border: 1px solid var(--ps-field-border);
+  color: var(--ps-input-text);
+}
+
+.dark select option {
+  background: #212529;
+  color: #f3efe8;
+}
+
+.dark .ps-mood-badge {
+  color: var(--ps-ink) !important;
+}

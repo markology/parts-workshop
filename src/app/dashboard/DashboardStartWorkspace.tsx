@@ -117,7 +117,7 @@ export default function DashboardStartWorkspace({
               <p className="font-semibold text-slate-900 dark:text-white">
                 Start with existing parts
               </p>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
                 Pick one or more parts and place them on a new workspace.
               </p>
             </button>
@@ -129,7 +129,7 @@ export default function DashboardStartWorkspace({
               <p className="font-semibold text-slate-900 dark:text-white">
                 Start blank workspace
               </p>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
                 Open an empty workspace and add parts as you go.
               </p>
             </button>
@@ -143,7 +143,7 @@ export default function DashboardStartWorkspace({
               <button
                 type="button"
                 onClick={() => setMode("choose")}
-                className="text-sm text-slate-500"
+                className="text-sm text-slate-500 dark:text-slate-400"
               >
                 Back
               </button>
@@ -175,10 +175,10 @@ export default function DashboardStartWorkspace({
               </button>
             </div>
             {loading && (
-              <p className="text-sm text-slate-500">Decrypting saved parts…</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">Decrypting saved parts…</p>
             )}
             {!loading && activeEntries.length === 0 && (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
                 No active parts yet. Name a part on a map first.
               </p>
             )}
@@ -197,7 +197,7 @@ export default function DashboardStartWorkspace({
                     <span className="block font-medium text-slate-900 dark:text-white truncate">
                       {entry.name}
                     </span>
-                    <span className="block text-xs text-slate-500">
+                    <span className="block text-xs text-slate-500 dark:text-slate-400">
                       {partTypeLabel(entry)}
                     </span>
                   </span>

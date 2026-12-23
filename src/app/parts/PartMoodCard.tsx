@@ -72,7 +72,7 @@ export default function PartMoodCard({
     ? `2.5px solid ${theme.frame}`
     : selected || zoomed
       ? `${zoomed ? "2.5px" : "2px"} solid ${theme.frame}`
-      : "1.5px solid rgba(30,28,24,0.10)";
+      : "1.5px solid var(--ps-card-border)";
 
   const stop = (event: MouseEvent) => {
     event.stopPropagation();
@@ -105,7 +105,7 @@ export default function PartMoodCard({
           className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center text-sm font-semibold"
           style={{
             borderRadius: radius,
-            background: "rgba(255,255,255,0.72)",
+            background: "var(--ps-drop)",
             color: theme.frame,
           }}
         >
@@ -125,20 +125,19 @@ export default function PartMoodCard({
             backfaceVisibility: "hidden",
             borderRadius: radius,
             padding,
-            background: "#fffdf9",
+            background: "var(--ps-card)",
             border,
             boxShadow: zoomed
               ? `0 26px 60px rgba(0,0,0,0.32), 0 0 34px ${theme.glow}`
-              : "0 10px 22px rgba(30,28,24,0.08)",
+              : "var(--ps-card-shadow)",
           }}
           onMouseEnter={(event) => {
             if (zoomed) return;
-            event.currentTarget.style.boxShadow = `0 14px 28px rgba(30,28,24,0.11), 0 0 18px ${theme.glow}`;
+            event.currentTarget.style.boxShadow = `var(--ps-card-shadow-hover), 0 0 18px ${theme.glow}`;
           }}
           onMouseLeave={(event) => {
             if (zoomed) return;
-            event.currentTarget.style.boxShadow =
-              "0 10px 22px rgba(30,28,24,0.08)";
+            event.currentTarget.style.boxShadow = "var(--ps-card-shadow)";
           }}
         >
           <button
@@ -155,7 +154,7 @@ export default function PartMoodCard({
               <span
                 className="absolute left-2 top-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1"
                 style={{
-                  background: "rgba(255,255,255,0.88)",
+                  background: "var(--ps-badge)",
                   color: theme.frame,
                   boxShadow: "0 2px 6px rgba(30,28,24,0.10)",
                   fontSize: 10,
@@ -181,8 +180,8 @@ export default function PartMoodCard({
                     mini ? "px-2 py-0.5 text-[9px]" : "px-2.5 py-1 text-[10px]"
                   }`}
                   style={{
-                    background: selected ? theme.frame : "rgba(255,255,255,0.92)",
-                    color: selected ? "#fff" : "#3f3a34",
+                    background: selected ? theme.frame : "var(--ps-pill)",
+                    color: selected ? "#fff" : "var(--ps-input-text)",
                     boxShadow: "0 4px 10px rgba(30,28,24,0.12)",
                   }}
                   data-parts-workspace-toggle
@@ -199,8 +198,8 @@ export default function PartMoodCard({
                   }}
                   className="inline-flex h-7 w-7 items-center justify-center rounded-full text-sm"
                   style={{
-                    background: "rgba(255,255,255,0.92)",
-                    color: "#3f3a34",
+                    background: "var(--ps-pill)",
+                    color: "var(--ps-input-text)",
                     boxShadow: "0 4px 10px rgba(30,28,24,0.12)",
                   }}
                   aria-label="Flip card"
@@ -220,7 +219,7 @@ export default function PartMoodCard({
               }}
               className="ps-card-actions absolute left-3 top-3 z-10 inline-flex h-6 w-6 items-center justify-center rounded-full"
               style={{
-                background: "rgba(255,255,255,0.92)",
+                background: "var(--ps-pill)",
                 color: theme.frame,
                 boxShadow: "0 4px 10px rgba(30,28,24,0.12)",
               }}
@@ -241,7 +240,7 @@ export default function PartMoodCard({
                 fontSize: mini ? 13 : 15.5,
                 fontWeight: 600,
                 letterSpacing: "-0.015em",
-                color: "#2a2622",
+                color: "var(--ps-ink-soft)",
               }}
             >
               {entry.name}
@@ -266,11 +265,11 @@ export default function PartMoodCard({
             transform: "rotateY(180deg)",
             borderRadius: radius,
             padding: zoomed ? 16 : 12,
-            background: "#fffdf9",
+            background: "var(--ps-card)",
             border,
             boxShadow: zoomed
               ? `0 26px 60px rgba(0,0,0,0.32), 0 0 34px ${theme.glow}`
-              : "0 10px 22px rgba(30,28,24,0.08)",
+              : "var(--ps-card-shadow)",
           }}
           onClick={zoomed ? onFlip : undefined}
         >
@@ -291,7 +290,7 @@ export default function PartMoodCard({
                     onClick={onFlip}
                     className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm"
                     style={{
-                      background: "rgba(255,255,255,0.92)",
+                      background: "var(--ps-pill)",
                       color: theme.frame,
                       boxShadow: "0 4px 10px rgba(30,28,24,0.12)",
                     }}
@@ -301,10 +300,16 @@ export default function PartMoodCard({
                   </button>
                 )}
               </div>
-              <p className="mt-3 line-clamp-4 text-sm leading-relaxed text-[#4b453e]">
+              <p
+                className="mt-3 line-clamp-4 text-sm leading-relaxed"
+                style={{ color: "var(--ps-input-text)" }}
+              >
                 “{quotedSummary(entry)}”
               </p>
-              <p className="mt-3 text-xs leading-relaxed text-[#5c564e]">
+              <p
+                className="mt-3 text-xs leading-relaxed"
+                style={{ color: "var(--ps-muted-2)" }}
+              >
                 <span className="font-semibold">Needs:</span> {needsSnippet(entry)}
               </p>
               <button

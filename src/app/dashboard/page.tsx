@@ -88,7 +88,7 @@ function WorkspacesPageInner() {
 
   useEffect(() => {
     const previous = document.body.style.background;
-    document.body.style.background = "#FAF8F4";
+    document.body.style.background = "var(--ps-bg)";
     return () => {
       document.body.style.background = previous;
     };
@@ -282,7 +282,7 @@ function WorkspacesPageInner() {
   return (
     <div
       className="min-h-screen text-gray-900 dark:text-white"
-      style={{ background: "#FAF8F4" }}
+      style={{ background: "var(--ps-bg)" }}
     >
       <PageHeader
         pageName="Dashboard"

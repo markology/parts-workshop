@@ -53,7 +53,7 @@ export default function DashboardPinnedParts() {
         </h2>
         <Link
           href="/parts"
-          className="text-sm font-medium text-slate-600 hover:text-slate-900"
+          className="text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
         >
           Parts
         </Link>
@@ -61,7 +61,7 @@ export default function DashboardPinnedParts() {
       {pinned.length === 0 ? (
         <Link
           href="/parts"
-          className="block rounded-2xl border border-dashed border-slate-300 bg-white/70 px-4 py-5 text-sm text-slate-600"
+          className="block rounded-2xl border border-dashed border-slate-300 bg-white/70 px-4 py-5 text-sm text-slate-600 dark:border-white/20 dark:bg-white/5 dark:text-slate-300"
           data-dashboard-pinned-empty
         >
           {"Pin parts you're working with regularly to keep them close"}

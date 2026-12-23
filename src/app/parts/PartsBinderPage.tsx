@@ -13,7 +13,7 @@ export default function PartsBinderPage() {
 
   useEffect(() => {
     const previous = document.body.style.background;
-    document.body.style.background = "#FAF8F4";
+    document.body.style.background = "var(--ps-bg)";
     return () => {
       document.body.style.background = previous;
     };
@@ -22,10 +22,10 @@ export default function PartsBinderPage() {
   return (
     <VaultUnlockGate>
       <div
-        className="text-[#1C1A17]"
         style={{
           minHeight: "100vh",
-          background: "#FAF8F4",
+          background: "var(--ps-bg)",
+          color: "var(--ps-ink)",
           padding: "24px 24px 110px",
         }}
       >

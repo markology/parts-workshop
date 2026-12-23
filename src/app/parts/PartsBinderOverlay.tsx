@@ -36,7 +36,7 @@ export default function PartsBinderOverlay({ open, onClose }: Props) {
       />
       <div
         className="relative z-10 flex h-full flex-col overflow-hidden"
-        style={{ background: "#FAF8F4" }}
+        style={{ background: "var(--ps-bg)", color: "var(--ps-ink)" }}
       >
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div

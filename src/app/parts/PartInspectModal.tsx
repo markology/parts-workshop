@@ -126,7 +126,7 @@ export default function PartInspectModal({
                       }}
                       className="inline-flex h-7 w-7 items-center justify-center rounded-full text-sm"
                       style={{
-                        background: "rgba(255,255,255,0.92)",
+                        background: "var(--ps-pill)",
                         color: theme.frame,
                       }}
                       aria-label="Flip card"
@@ -157,7 +157,10 @@ export default function PartInspectModal({
                           className="h-5 w-5 rounded-full"
                           style={{ background: MOOD_THEME[key].frame }}
                         />
-                        <span className="text-[9px] font-semibold text-[#5c564e]">
+                        <span
+                          className="text-[9px] font-semibold"
+                          style={{ color: "var(--ps-muted-2)" }}
+                        >
                           {MOOD_THEME[key].label.split(" ")[0]}
                         </span>
                       </button>
@@ -168,7 +171,7 @@ export default function PartInspectModal({
                     onClick={(event) => event.stopPropagation()}
                     onChange={(event) => setImageUrl(event.target.value)}
                     placeholder="Image URL"
-                    className="mt-3 w-full rounded-xl border border-[rgba(30,28,24,0.10)] bg-white px-3 py-2 text-xs"
+                    className="ps-field mt-3 w-full rounded-xl px-3 py-2 text-xs"
                   />
                   <input
                     type="file"
@@ -190,6 +193,7 @@ export default function PartInspectModal({
                       reader.readAsDataURL(file);
                     }}
                     className="mt-2 w-full text-[11px]"
+                    style={{ color: "var(--ps-muted-2)" }}
                   />
                   <button
                     type="button"
@@ -214,8 +218,8 @@ export default function PartInspectModal({
             />
             {!flipped && (
               <p
-                className="mt-3 rounded-full bg-white/90 px-3 py-1 text-center text-xs font-semibold shadow-sm"
-                style={{ color: theme.frame }}
+                className="mt-3 rounded-full px-3 py-1 text-center text-xs font-semibold shadow-sm"
+                style={{ color: theme.frame, background: "var(--ps-pill)" }}
               >
                 Click card to change art ↻
               </p>
@@ -224,12 +228,15 @@ export default function PartInspectModal({
         </div>
 
         <div
-          className="ps-panel-unfurl w-full min-w-0 flex-1 rounded-[22px] bg-[#fffdf9] p-[22px] shadow-[0_18px_40px_rgba(30,28,24,0.16)]"
-          style={{ flex: "1 1 350px" }}
+          className="ps-panel-unfurl w-full min-w-0 flex-1 rounded-[22px] p-[22px] shadow-[0_18px_40px_rgba(30,28,24,0.16)]"
+          style={{ flex: "1 1 350px", background: "var(--ps-panel)" }}
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className="text-xl font-semibold tracking-[-0.015em] text-[#2a2622]">
+              <h3
+                className="text-xl font-semibold tracking-[-0.015em]"
+                style={{ color: "var(--ps-ink-soft)" }}
+              >
                 {entry.name}
               </h3>
               <p
@@ -242,7 +249,8 @@ export default function PartInspectModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full bg-[rgba(30,28,24,0.06)] px-3 py-1 text-xs font-semibold text-[#4b453e]"
+              className="rounded-full px-3 py-1 text-xs font-semibold"
+              style={{ background: "var(--ps-chip)", color: "var(--ps-input-text)" }}
             >
               Close
             </button>
@@ -267,8 +275,8 @@ export default function PartInspectModal({
                 onClick={onToggleWorkspace}
                 className="rounded-full px-4 py-2 text-sm font-semibold"
                 style={{
-                  background: selected ? theme.frame : "rgba(30,28,24,0.06)",
-                  color: selected ? "#fff" : "#3f3a34",
+                  background: selected ? theme.frame : "var(--ps-chip)",
+                  color: selected ? "#fff" : "var(--ps-input-text)",
                 }}
               >
                 {selected ? "✓ Selected" : "+ Workspace"}
@@ -276,7 +284,10 @@ export default function PartInspectModal({
             </div>
           )}
 
-          <div className="mt-4 space-y-2 text-sm text-[#4b453e]">
+          <div
+            className="mt-4 space-y-2 text-sm"
+            style={{ color: "var(--ps-input-text)" }}
+          >
             <p>
               <span className="font-semibold">About this part:</span>{" "}
               {entry.scratchpad?.trim() || "No notes yet."}
@@ -300,7 +311,7 @@ export default function PartInspectModal({
               <button
                 type="button"
                 onClick={onOpenRole}
-                className="rounded-full px-3 py-1.5 text-xs font-semibold text-[#4b453e]"
+                className="ps-mood-badge rounded-full px-3 py-1.5 text-xs font-semibold"
                 style={{ background: theme.badgeBg, color: theme.badgeText }}
               >
                 Role
@@ -308,7 +319,7 @@ export default function PartInspectModal({
               <button
                 type="button"
                 onClick={onTogglePin}
-                className="rounded-full px-3 py-1.5 text-xs font-semibold"
+                className="ps-mood-badge rounded-full px-3 py-1.5 text-xs font-semibold"
                 style={{ background: theme.badgeBg, color: theme.badgeText }}
               >
                 {entry.pinned ? "Pinned" : "Pin to Dashboard"}
@@ -316,7 +327,7 @@ export default function PartInspectModal({
               <button
                 type="button"
                 onClick={onOpenSplit}
-                className="rounded-full px-3 py-1.5 text-xs font-semibold"
+                className="ps-mood-badge rounded-full px-3 py-1.5 text-xs font-semibold"
                 style={{ background: theme.badgeBg, color: theme.badgeText }}
               >
                 Split Part
@@ -324,7 +335,7 @@ export default function PartInspectModal({
               <button
                 type="button"
                 onClick={onArchive}
-                className="rounded-full px-3 py-1.5 text-xs font-semibold"
+                className="ps-mood-badge rounded-full px-3 py-1.5 text-xs font-semibold"
                 style={{ background: theme.badgeBg, color: theme.badgeText }}
               >
                 Archive
@@ -349,7 +360,7 @@ export default function PartInspectModal({
                 type="button"
                 disabled={busy}
                 onClick={onPermanentDelete}
-                className="rounded-full px-3 py-1.5 text-xs font-semibold text-rose-700"
+                className="rounded-full px-3 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300"
               >
                 Permanently delete
               </button>
@@ -360,21 +371,31 @@ export default function PartInspectModal({
           {splitForm}
 
           <div className="mt-5">
-            <h4 className="mb-2 text-sm font-semibold text-[#2a2622]">
+            <h4
+              className="mb-2 text-sm font-semibold"
+              style={{ color: "var(--ps-ink-soft)" }}
+            >
               Transformation history
             </h4>
             <div className="space-y-2" data-parts-bank-history>
               {(entry.history ?? []).length === 0 && (
-                <p className="text-sm text-[#7a736a]">No transformations yet.</p>
+                <p className="text-sm" style={{ color: "var(--ps-muted-2)" }}>
+                  No transformations yet.
+                </p>
               )}
               {(entry.history ?? []).map((item, index) => (
                 <div
                   key={`${item.at}-${index}`}
-                  className="rounded-xl bg-[rgba(30,28,24,0.04)] px-3 py-2"
+                  className="rounded-xl px-3 py-2"
+                  style={{ background: "var(--ps-history)" }}
                 >
-                  <p className="text-sm text-[#3f3a34]">{item.summary}</p>
+                  <p className="text-sm" style={{ color: "var(--ps-input-text)" }}>
+                    {item.summary}
+                  </p>
                   {item.note && (
-                    <p className="mt-1 text-xs text-[#7a736a]">{item.note}</p>
+                    <p className="mt-1 text-xs" style={{ color: "var(--ps-muted-2)" }}>
+                      {item.note}
+                    </p>
                   )}
                 </div>
               ))}
