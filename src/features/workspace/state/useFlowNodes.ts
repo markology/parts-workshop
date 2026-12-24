@@ -201,10 +201,43 @@ export const useFlowNodes = () => {
     return newNode;
   }, [setNodes, getViewport, setCenter]);
 
-  const deleteNode = useCallback(
+  const nestedImpressionIds = (node: WorkshopNode | undefined): string[] => {
+    if (!node || node.type !== "part") return [];
+    const data = node.data as PartNodeData;
+    const buckets = [
+      data.Emotions,
+      data.Thoughts,
+      data.Sensations,
+      data.Behaviors,
+      data.Others,
+      ...Object.values(data.customImpressionBuckets || {}),
+    ];
+    return buckets.flatMap((bucket) =>
+      Array.isArray(bucket) ? bucket.map((impression) => impression.id) : []
+    );
+  };
+
+  const deleteJournalForNode = useCallback(
+    (nodeId: string) => {
+      deleteJournalEntry({ nodeId });
+    },
+    [deleteJournalEntry]
+  );
+
+  const removeNodeFromCanvas = useCallback(
     (id: string) => {
       setNodes((prev) => prev.filter((n) => n.id !== id));
-      deleteJournalEntry({ nodeId: id });
+    },
+    [setNodes]
+  );
+
+  const deleteNode = useCallback(
+    (id: string) => {
+      const currentNodes = getNodes.current ? getNodes.current() : [];
+      const node = currentNodes.find((n) => n.id === id);
+      const journalNodeIds = [id, ...nestedImpressionIds(node)];
+      setNodes((prev) => prev.filter((n) => n.id !== id));
+      journalNodeIds.forEach((nodeId) => deleteJournalEntry({ nodeId }));
     },
     [deleteJournalEntry, setNodes]
   );
@@ -464,8 +497,8 @@ export const useFlowNodes = () => {
                 label: parsed.label,
               });
 
-              // Delete the node from canvas
-              deleteNode(parsed.id);
+              // Remove the node from canvas without deleting its journal
+              removeNodeFromCanvas(parsed.id);
             }
           } catch (error) {
             console.error("Failed to handle canvas impression drop:", error);
@@ -577,6 +610,7 @@ export const useFlowNodes = () => {
       screenToFlowPosition,
       nodes,
       insertImpressionToPart,
+      removeNodeFromCanvas,
       setNodes,
     ]
   );
@@ -741,6 +775,8 @@ export const useFlowNodes = () => {
     getNodes,
     deleteEdges,
     deleteNode,
+    deleteJournalForNode,
+    removeNodeFromCanvas,
     onConnect,
     isValidConnection,
     onDragOver,

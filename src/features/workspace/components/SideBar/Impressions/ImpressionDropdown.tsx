@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp, GripVertical, X } from "lucide-react";
 import { ImpressionType } from "@/features/workspace/types/Impressions";
 import { SidebarImpression } from "@/features/workspace/types/Sidebar";
 import { useWorkingStore } from "@/features/workspace/state/stores/useWorkingStore";
+import { useFlowNodesContext } from "@/features/workspace/state/FlowNodesContext";
 
 const ImpressionDropdown = ({
   type,
@@ -20,6 +21,7 @@ const ImpressionDropdown = ({
   ) => void;
 }) => {
   const [open, toggleOpen] = useState(true);
+  const { deleteJournalForNode } = useFlowNodesContext();
   const isImpressionsEmpty = !filteredImpressions || !Object.keys(filteredImpressions).length;
   const count = Object.keys(filteredImpressions || {}).length;
 
@@ -94,6 +96,7 @@ const ImpressionDropdown = ({
                   useWorkingStore
                     .getState()
                     .removeImpression({ type: item.type, id: item.id });
+                  deleteJournalForNode(item.id);
                 }}
                 style={{
                   color: `var(--theme-impression-${item.type}-text)`,

@@ -17,7 +17,8 @@ const PartImpressionNode = ({
   type: ImpressionType;
   partId: string;
 }) => {
-  const { detachImpressionFromPart } = useFlowNodesContext();
+  const { detachImpressionFromPart, deleteJournalForNode } =
+    useFlowNodesContext();
   const { setJournalTarget } = useJournalStore();
 
   const { handleContextMenu, showContextMenu, nodeRef, menuItems } =
@@ -27,7 +28,10 @@ const PartImpressionNode = ({
         () => [
           {
             icon: <Trash2 size={16} />,
-            onClick: () => detachImpressionFromPart(item.id, partId, type),
+            onClick: () => {
+              detachImpressionFromPart(item.id, partId, type);
+              deleteJournalForNode(item.id);
+            },
           },
           {
             icon: <ListRestart size={16} />,

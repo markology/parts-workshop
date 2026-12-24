@@ -37,7 +37,6 @@ import { useSession, signOut } from "next-auth/react";
 import Image from "next/image";
 import { useAutoSave } from "../state/hooks/useAutoSave";
 import { useSaveMap } from "../state/hooks/useSaveMap";
-import { cleanupOrphanedJournalEntriesFromMap } from "../state/lib/cleanupOrphanedJournalEntriesFromMap";
 import { toast } from "react-hot-toast";
 import { useThemeContext } from "@/state/context/ThemeContext";
 import { useTheme } from "@/features/workspace/hooks/useTheme";
@@ -244,14 +243,12 @@ const FloatingActionButtons = () => {
     setIsSearchExpanded(false);
   };
 
-  const handleSaveAndCleanup = async () => {
+  const handleSave = async () => {
     setLocalIsSaving(true);
     setLocalSaveCheck(false);
 
     try {
       await saveMap.mutateAsync(undefined);
-      const nodeIds = useWorkingStore.getState().nodes.map((n) => n.id);
-      await cleanupOrphanedJournalEntriesFromMap(nodeIds);
       setLocalIsSaving(false);
       setLocalSaveCheck(true);
       setTimeout(() => setLocalSaveCheck(false), 1000);
@@ -365,7 +362,7 @@ const FloatingActionButtons = () => {
 
     if (action === "save") {
       // Save functionality - just execute, don't change any UI state
-      handleSaveAndCleanup();
+      handleSave();
       return;
     }
 

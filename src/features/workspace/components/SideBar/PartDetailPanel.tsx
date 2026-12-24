@@ -133,6 +133,7 @@ const PartDetailPanel = () => {
     updateNode,
     updatePartName,
     deleteNode,
+    deleteJournalForNode,
     deleteEdges,
     removePartFromAllTensions,
   } = useFlowNodesContext();
@@ -503,6 +504,7 @@ const PartDetailPanel = () => {
           filteredImpressions,
       },
     });
+    deleteJournalForNode(impressionId);
   };
 
   const handleDropImpression = (e: React.DragEvent<HTMLDivElement>) => {
