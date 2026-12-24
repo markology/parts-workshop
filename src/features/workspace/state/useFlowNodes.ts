@@ -24,14 +24,22 @@ import {
   Edge,
   EdgeChange,
   Node,
+  NodeChange,
   XYPosition,
   addEdge,
   useEdgesState,
   useNodesState,
   useReactFlow,
 } from "@xyflow/react";
-import { v4 as uuidv4 } from "uuid";
 import { useDeleteJournalEntry } from "@/features/workspace/state/hooks/useDeleteJournalEntry";
+import {
+  canvasNodeFromSidebarImpression,
+  impressionIdLocations,
+} from "./lib/moveSidebarImpression";
+import {
+  journalIdsForDeletedNodes,
+  nestedImpressionIds,
+} from "./lib/journalIdsForDeletedNodes";
 
 export type NodeActions = ReturnType<typeof useFlowNodes>;
 
@@ -80,7 +88,7 @@ export const useFlowNodes = () => {
   const initialNodes = useWorkingStore.getState().nodes;
   const initialEdges = useWorkingStore.getState().edges;
 
-  const [nodes, setNodes, onNodesChange] = useNodesState<WorkshopNode>(
+  const [nodes, setNodes, applyNodeChanges] = useNodesState<WorkshopNode>(
     initialNodes || []
   );
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(
@@ -201,22 +209,6 @@ export const useFlowNodes = () => {
     return newNode;
   }, [setNodes, getViewport, setCenter]);
 
-  const nestedImpressionIds = (node: WorkshopNode | undefined): string[] => {
-    if (!node || node.type !== "part") return [];
-    const data = node.data as PartNodeData;
-    const buckets = [
-      data.Emotions,
-      data.Thoughts,
-      data.Sensations,
-      data.Behaviors,
-      data.Others,
-      ...Object.values(data.customImpressionBuckets || {}),
-    ];
-    return buckets.flatMap((bucket) =>
-      Array.isArray(bucket) ? bucket.map((impression) => impression.id) : []
-    );
-  };
-
   const deleteJournalForNode = useCallback(
     (nodeId: string) => {
       deleteJournalEntry({ nodeId });
@@ -235,11 +227,29 @@ export const useFlowNodes = () => {
     (id: string) => {
       const currentNodes = getNodes.current ? getNodes.current() : [];
       const node = currentNodes.find((n) => n.id === id);
-      const journalNodeIds = [id, ...nestedImpressionIds(node)];
+      const journalNodeIds = node
+        ? journalIdsForDeletedNodes([node])
+        : [id, ...nestedImpressionIds(node)];
       setNodes((prev) => prev.filter((n) => n.id !== id));
       journalNodeIds.forEach((nodeId) => deleteJournalEntry({ nodeId }));
     },
     [deleteJournalEntry, setNodes]
+  );
+
+  const onNodesChange = useCallback(
+    (changes: NodeChange<WorkshopNode>[]) => {
+      const currentNodes = getNodes.current ? getNodes.current() : [];
+      const deletedNodes = changes.flatMap((change) => {
+        if (change.type !== "remove") return [];
+        const node = currentNodes.find((n) => n.id === change.id);
+        return node ? [node] : [];
+      });
+      journalIdsForDeletedNodes(deletedNodes).forEach((nodeId) =>
+        deleteJournalEntry({ nodeId })
+      );
+      applyNodeChanges(changes);
+    },
+    [applyNodeChanges, deleteJournalEntry]
   );
 
   const updateNode = useCallback(
@@ -574,22 +584,20 @@ export const useFlowNodes = () => {
             node.type === "part" && isPointInsideNode(position, node)
         );
       const { id, type, label } = impressionData;
+      const alreadyPlaced = impressionIdLocations(
+        id,
+        nodes,
+        useWorkingStore.getState().sidebarImpressions
+      ).some((location) => location !== "sidebar");
+      if (alreadyPlaced) {
+        return;
+      }
 
-      const newNode: ImpressionNode = {
-        id: uuidv4(),
-        type,
+      const newNode = canvasNodeFromSidebarImpression(
+        { id, type, label },
         position,
-        hidden: !!partNodeToInsertImpression,
-        data: {
-          label, // Ensure label is included
-          parentNodeId: partNodeToInsertImpression?.id || null,
-        },
-        style: {
-          backgroundColor: "transparent",
-          border: "none",
-          borderRadius: 5,
-        },
-      };
+        partNodeToInsertImpression?.id || null
+      );
 
       if (partNodeToInsertImpression) {
         insertImpressionToPart(

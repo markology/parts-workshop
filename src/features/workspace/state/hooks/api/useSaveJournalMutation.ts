@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { saveJournalEntry } from "@/lib/journal/client";
+import { useWorkingStore } from "@/features/workspace/state/stores/useWorkingStore";
 
 type SaveJournalInput =
   | { type: "global"; content: string }
@@ -24,6 +25,7 @@ export const useSaveJournalMutation = () => {
         contentJson: input.content,
         contentText: input.content,
         createNewVersion: true,
+        mapId: useWorkingStore.getState().mapId || undefined,
       });
     },
     onSuccess: (_data, variables) => {

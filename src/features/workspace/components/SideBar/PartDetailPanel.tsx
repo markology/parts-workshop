@@ -565,6 +565,9 @@ const PartDetailPanel = () => {
     if (currentImpressions.find((imp) => imp.id === impressionData.id)) {
       return; // Already exists
     }
+    if (nodes.some((node) => node.id === impressionData.id)) {
+      return;
+    }
 
     const newImpression: ImpressionNode = {
       id: impressionData.id,
