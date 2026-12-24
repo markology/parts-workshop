@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import {
+  cancelDeferredClearKeys,
   clearKeys,
   copyText,
   downloadRecoveryKeyFile,
@@ -101,6 +102,7 @@ const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
   }, [applyBundle]);
 
   useEffect(() => {
+    cancelDeferredClearKeys();
     loadBundle();
     return () => {
       clearKeys();

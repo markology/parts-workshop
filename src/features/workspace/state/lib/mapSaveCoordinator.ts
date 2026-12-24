@@ -1,6 +1,7 @@
 import { toast } from "react-hot-toast";
 import type { Edge } from "@xyflow/react";
 import { saveCanvasMap } from "@/lib/canvasAdapter/client";
+import { holdVaultKeys, releaseVaultKeys } from "@/lib/crypto/keyHolder";
 import type { CanvasSnapshot } from "@/lib/canvasAdapter/types";
 import { stampBankPartIdOnNode } from "@/lib/partsBank/canonical";
 import { bankPartIdFromNode } from "@/lib/partsBank/payload";
@@ -211,7 +212,14 @@ export function waitForMapSave(mapId: string): Promise<void> {
 
 function chainMapSave<T>(mapId: string, task: () => Promise<T>): Promise<T> {
   const previous = saveChains.get(mapId) ?? Promise.resolve();
-  const run = previous.catch(() => undefined).then(task);
+  const run = previous.catch(() => undefined).then(async () => {
+    holdVaultKeys();
+    try {
+      return await task();
+    } finally {
+      releaseVaultKeys();
+    }
+  });
   saveChains.set(mapId, run);
   return run.finally(() => {
     if (saveChains.get(mapId) === run) {
@@ -287,10 +295,13 @@ export async function saveLeavingMap(
     return;
   }
 
+  holdVaultKeys();
   try {
     await enqueueMapSave(snapshot);
   } catch {
     toast.error("Failed to save map");
+  } finally {
+    releaseVaultKeys();
   }
 }
 
