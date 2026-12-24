@@ -105,17 +105,6 @@ export default async function handler(
 
       const saved = await persistEncryptedCanvas(prisma, userId, id, body);
 
-      const validNodeIds = body.nodes.map((node) => node.canvasId);
-      await prisma.journalEntry.deleteMany({
-        where: {
-          userId,
-          nodeId: {
-            notIn: validNodeIds,
-            not: null,
-          },
-        },
-      });
-
       return res.status(200).json({ success: true, id: saved.id });
     } catch (error) {
       if (error instanceof DalAuthorizationError) {

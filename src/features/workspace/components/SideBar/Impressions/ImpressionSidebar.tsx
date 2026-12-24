@@ -14,7 +14,7 @@ const Impressions = () => {
   const { setActiveSidebarNode } = useSidebarStore();
   const impressions = useWorkingStore((s) => s.sidebarImpressions);
   const setShowImpressionModal = useUIStore((s) => s.setShowImpressionModal);
-  const { deleteNode } = useFlowNodesContext();
+  const { removeNodeFromCanvas } = useFlowNodesContext();
   const theme = useTheme();
   const { isDark: darkMode } = useThemeContext();
   const totalImpressions = ImpressionList.reduce(
@@ -65,8 +65,8 @@ const Impressions = () => {
         label: parsed.label,
       });
 
-      // Delete the node from canvas
-      deleteNode(parsed.id);
+      // Remove the node from canvas without deleting its journal
+      removeNodeFromCanvas(parsed.id);
     } catch (error) {
       console.error("Failed to parse drag data:", error);
     }

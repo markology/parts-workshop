@@ -20,7 +20,7 @@ const ImpressionNode = ({
   label: string;
   type: ImpressionType;
 }) => {
-  const { deleteNode } = useFlowNodesContext();
+  const { deleteNode, removeNodeFromCanvas } = useFlowNodesContext();
   const { setJournalTarget } = useJournalStore();
 
   const { handleContextMenu, showContextMenu, nodeRef, menuItems } =
@@ -44,14 +44,14 @@ const ImpressionNode = ({
 
   const handleSendBackToSideBar = useCallback(
     (id: string, type: ImpressionType) => {
-      deleteNode(id);
+      removeNodeFromCanvas(id);
       useWorkingStore.getState().addImpression({
         id,
         type,
         label,
       });
     },
-    [deleteNode, label]
+    [removeNodeFromCanvas, label]
   );
 
   const handleDragStart = (e: React.DragEvent<HTMLDivElement>) => {
