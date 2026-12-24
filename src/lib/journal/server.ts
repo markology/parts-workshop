@@ -1,6 +1,7 @@
 import { Prisma, type JournalEntry, type PrismaClient } from "@prisma/client";
 import * as journals from "@/lib/dal/journals";
 import * as userKeys from "@/lib/dal/userKeys";
+import { assertOwner } from "@/lib/dal/access";
 import { DalAuthorizationError, DalNotFoundError } from "@/lib/dal/errors";
 import { normalizeJournalType } from "@/features/workspace/utils/journalType";
 import {
@@ -170,6 +171,22 @@ export async function getEncryptedJournal(
   return toEncryptedJournalRecord(entry, actorUserId);
 }
 
+async function assertOwnedMapId(
+  db: PrismaClient,
+  actorUserId: string,
+  mapId: string | null | undefined
+): Promise<void> {
+  if (!mapId) return;
+  const map = await db.map.findUnique({
+    where: { id: mapId },
+    select: { userId: true },
+  });
+  if (!map) {
+    throw new DalNotFoundError("Map not found");
+  }
+  assertOwner(actorUserId, map.userId, "Cannot attach a journal to another user's map");
+}
+
 export async function createEncryptedJournal(
   db: PrismaClient,
   actorUserId: string,
@@ -177,6 +194,7 @@ export async function createEncryptedJournal(
   defaults?: { nodeId?: string | null }
 ): Promise<EncryptedJournalRecord> {
   const payload = assertEncryptedJournalWrite(body);
+  await assertOwnedMapId(db, actorUserId, payload.mapId);
   const created = await journals.createJournalEntry(
     db,
     actorUserId,
@@ -219,6 +237,7 @@ export async function updateEncryptedJournal(
   scope?: { nodeId?: string | null }
 ): Promise<EncryptedJournalRecord> {
   const payload = assertEncryptedJournalWrite(body);
+  await assertOwnedMapId(db, actorUserId, payload.mapId);
   const existing = await journals.getJournalEntry(db, actorUserId, entryId);
   if (existing.userId !== actorUserId) {
     throw new DalAuthorizationError(
@@ -238,6 +257,7 @@ export async function updateEncryptedJournal(
       iv: payload.iv,
       keyVersion: payload.keyVersion,
       schemaVersion: payload.schemaVersion,
+      ...(payload.mapId ? { mapId: payload.mapId } : {}),
     },
   });
   return toEncryptedJournalRecord(updated, actorUserId);

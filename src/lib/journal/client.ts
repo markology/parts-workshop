@@ -314,6 +314,7 @@ export async function saveJournalEntry(input: {
   journalType?: "normal" | "textThread" | null;
   entryId?: string;
   createNewVersion?: boolean;
+  mapId?: string | null;
 }): Promise<DecryptedJournalEntry> {
   await requireMasterKey();
   const payload = toJournalPayload({
@@ -338,6 +339,7 @@ export async function saveJournalEntry(input: {
       journalType: input.journalType ?? undefined,
       entryId: shouldCreateNew ? undefined : input.entryId,
       createNewVersion: shouldCreateNew,
+      ...(input.nodeId && input.mapId ? { mapId: input.mapId } : {}),
     }),
   });
   if (!res.ok) {

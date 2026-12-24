@@ -1,6 +1,7 @@
 import { JournalEntry } from "@/features/workspace/types/Journal";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { saveJournalEntry as saveEncryptedJournalEntry } from "@/lib/journal/client";
+import { useWorkingStore } from "@/features/workspace/state/stores/useWorkingStore";
 
 export const useSaveJournalEntry = () => {
   const queryClient = useQueryClient();
@@ -34,6 +35,7 @@ export const useSaveJournalEntry = () => {
         createNewVersion,
         speakers,
         journalType,
+        mapId: nodeId ? useWorkingStore.getState().mapId || undefined : undefined,
       });
 
       if (!result || !result.id) {

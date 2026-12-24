@@ -310,6 +310,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
           createNewVersion: options?.createNewVersion || !activeEntryId,
           speakers: speakersArray,
           journalType: journalMode || undefined, // Use current journalMode
+          mapId: nodeId ? useWorkingStore.getState().mapId || undefined : undefined,
         };
 
         console.log("SAVING JOURNAL entry with data:", saveData);

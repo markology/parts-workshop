@@ -4,7 +4,7 @@ import * as maps from "@/lib/dal/maps";
 import * as nodes from "@/lib/dal/nodes";
 import * as edges from "@/lib/dal/edges";
 import { DalAuthorizationError, DalNotFoundError } from "@/lib/dal/errors";
-import { dbEdgeId, dbNodeId, dbPartId } from "./ids";
+import { canvasIdFromDbNodeId, dbEdgeId, dbNodeId, dbPartId } from "./ids";
 import { listOwnedBankPartIds } from "@/lib/dal/parts";
 import { asCanvasArray, normalizeCanvasSnapshot } from "./legacy";
 import {
@@ -373,7 +373,60 @@ export async function deleteEncryptedMap(
   actorUserId: string,
   mapId: string
 ): Promise<void> {
-  await maps.deleteMap(db, actorUserId, mapId);
+  await db.$transaction(async (tx) => {
+    const map = await tx.map.findUnique({
+      where: { id: mapId },
+      select: { userId: true },
+    });
+    if (!map) {
+      throw new DalNotFoundError("Map not found");
+    }
+    if (map.userId !== actorUserId) {
+      throw new DalAuthorizationError("Only the map owner can delete it");
+    }
+
+    const thisMapNodes = await tx.node.findMany({
+      where: { mapId },
+      select: { id: true },
+    });
+    const thisCanvasIds = thisMapNodes.map((node) =>
+      canvasIdFromDbNodeId(mapId, node.id)
+    );
+
+    const otherMaps = await tx.map.findMany({
+      where: { userId: actorUserId, id: { not: mapId } },
+      select: { id: true },
+    });
+    const otherMapIds = otherMaps.map((other) => other.id);
+    const otherNodes =
+      otherMapIds.length === 0
+        ? []
+        : await tx.node.findMany({
+            where: { mapId: { in: otherMapIds } },
+            select: { id: true, mapId: true },
+          });
+    const otherCanvasIds = new Set(
+      otherNodes.map((node) => canvasIdFromDbNodeId(node.mapId, node.id))
+    );
+    const exclusiveCanvasIds = thisCanvasIds.filter(
+      (canvasId) => !otherCanvasIds.has(canvasId)
+    );
+
+    await tx.journalEntry.deleteMany({
+      where: {
+        userId: actorUserId,
+        nodeId: { not: null },
+        OR: [
+          { mapId },
+          ...(exclusiveCanvasIds.length > 0
+            ? [{ mapId: null, nodeId: { in: exclusiveCanvasIds } }]
+            : []),
+        ],
+      },
+    });
+
+    await tx.map.delete({ where: { id: mapId } });
+  });
 }
 
 export { DalAuthorizationError, DalNotFoundError };
