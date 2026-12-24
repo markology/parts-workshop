@@ -116,8 +116,8 @@ export function importPartFromBank(
 
 /**
  * Map a decrypted Parts Bank entry onto the workspace PartNode data shape.
- * Uses the full living profile so /parts shows the same saved node content
- * as a Full import, without inventing missing image, description, or impressions.
+ * Uses the full living profile so saved node content matches a Full import,
+ * without inventing missing image, description, or impressions.
  */
 export function bankEntryToPartNodeData(
   payload: PartsBankPayload,

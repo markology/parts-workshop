@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, BookOpen, MailPlus, Sparkles } from "lucide-react";
+import { ArrowLeft, MailPlus, Sparkles } from "lucide-react";
 import { useSession } from "next-auth/react";
 import PartsStudioLogo from "@/components/PartsStudioLogo";
 import AccountDropdown from "@/components/AccountDropdown";
@@ -21,10 +21,6 @@ interface PageHeaderProps {
   showAccount?: boolean;
   /** Show Dashboard link in account dropdown (defaults to true, set to false for dashboard page) */
   showDashboard?: boolean;
-  /** Show a Parts Binder control in the header (dashboard). */
-  showPartsBinder?: boolean;
-  /** Open the Parts Binder overlay instead of navigating to /parts. */
-  onPartsBinderOpen?: () => void;
   /** Custom back button href (defaults to "/") */
   backButtonHref?: string;
   /** Custom back button title */
@@ -37,8 +33,6 @@ export default function PageHeader({
   showContact = true,
   showAccount = true,
   showDashboard = true,
-  showPartsBinder = false,
-  onPartsBinderOpen,
   backButtonHref = "/",
   backButtonTitle = "Return to landing page",
 }: PageHeaderProps) {
@@ -194,30 +188,6 @@ export default function PageHeader({
               >
                 <Sparkles className="w-4 h-4" style={{ color: "#be54fe" }} />
               </button>
-            )}
-            {showPartsBinder && session && (
-              onPartsBinderOpen ? (
-                <button
-                  type="button"
-                  onClick={onPartsBinderOpen}
-                  className="inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-full px-0 text-sm font-medium transition-all duration-200 bg-[var(--theme-account-icon-bg)] text-slate-700 dark:bg-[var(--theme-assistant-button-bg)] dark:text-white border border-[var(--theme-account-icon-border)] hover:border-[var(--theme-account-icon-border-hover)] sm:h-auto sm:w-auto sm:px-3.5 sm:py-2"
-                  title="Parts Binder"
-                  data-parts-binder-nav
-                >
-                  <BookOpen className="w-4 h-4" />
-                  <span className="hidden sm:inline">Parts Binder</span>
-                </button>
-              ) : (
-                <Link
-                  href="/parts"
-                  className="inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-full px-0 text-sm font-medium transition-all duration-200 bg-[var(--theme-account-icon-bg)] text-slate-700 dark:bg-[var(--theme-assistant-button-bg)] dark:text-white border border-[var(--theme-account-icon-border)] hover:border-[var(--theme-account-icon-border-hover)] sm:h-auto sm:w-auto sm:px-3.5 sm:py-2"
-                  title="Parts Binder"
-                  data-parts-binder-nav
-                >
-                  <BookOpen className="w-4 h-4" />
-                  <span className="hidden sm:inline">Parts Binder</span>
-                </Link>
-              )
             )}
             {showContact && (
               <>

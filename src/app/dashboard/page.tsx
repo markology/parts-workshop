@@ -32,9 +32,6 @@ import {
   deleteCanvasMap,
   listCanvasMaps,
 } from "@/lib/canvasAdapter/client";
-import DashboardStartWorkspace from "./DashboardStartWorkspace";
-import DashboardPinnedParts from "./DashboardPinnedParts";
-import PartsBinderOverlay from "@/app/parts/PartsBinderOverlay";
 
 interface WorkspaceData {
   id: string;
@@ -80,19 +77,9 @@ function WorkspacesPageInner() {
   const [navigatingToWorkspace, setNavigatingToWorkspace] = useState<
     string | null
   >(null);
-  const [startChooserOpen, setStartChooserOpen] = useState(false);
-  const [binderOpen, setBinderOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const savedScrollY = useRef<number>(0);
-
-  useEffect(() => {
-    const previous = document.body.style.background;
-    document.body.style.background = "var(--ps-bg)";
-    return () => {
-      document.body.style.background = previous;
-    };
-  }, []);
 
   // Load workspaces from API
   useEffect(() => {
@@ -280,16 +267,8 @@ function WorkspacesPageInner() {
   }
 
   return (
-    <div
-      className="min-h-screen text-gray-900 dark:text-white"
-      style={{ background: "var(--ps-bg)" }}
-    >
-      <PageHeader
-        pageName="Dashboard"
-        showDashboard={false}
-        showPartsBinder
-        onPartsBinderOpen={() => setBinderOpen(true)}
-      />
+    <div className="min-h-screen text-gray-900 dark:text-white bg-gradient-to-b from-sky-50 via-indigo-50 to-rose-50 bg-[image:var(--background-gradient-dashboard)] dark:bg-[image:var(--background-gradient-dashboard)]">
+      <PageHeader pageName="Dashboard" showDashboard={false} />
 
       <div className="max-w-6xl mx-auto px-6 py-8">
         {/* Error State */}
@@ -348,7 +327,7 @@ function WorkspacesPageInner() {
                   </div>
                   <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 pt-2">
                     <button
-                      onClick={() => setStartChooserOpen(true)}
+                      onClick={handleStartSession}
                       className="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white shadow-[0_22px_48px_rgba(190,84,254,0.28)] hover:shadow-[0_28px_60px_rgba(190,84,254,0.32)] transition-all duration-200 hover:-translate-y-[2px] bg-[image:var(--button-jazz-gradient)]"
                     >
                       <Play className="w-4 h-4" />
@@ -444,8 +423,6 @@ function WorkspacesPageInner() {
           </section>
         )}
 
-        {!loading && !error && <DashboardPinnedParts />}
-
         {/* Empty State */}
         {!loading && !error && workspaces.length === 0 && (
           <div className="relative overflow-hidden rounded-[24px] border px-8 py-16 text-center border-slate-200 dark:border-slate-800/60 bg-white/90 dark:bg-slate-950/40 shadow-[0_30px_70px_rgba(15,23,42,0.1)]">
@@ -462,7 +439,7 @@ function WorkspacesPageInner() {
                 and relationships. We&apos;ll keep everything saved as you go.
               </p>
               <button
-                onClick={() => setStartChooserOpen(true)}
+                onClick={handleStartSession}
                 className="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white bg-gradient-to-r from-purple-500 via-indigo-500 to-sky-500 shadow-[0_18px_40px_rgba(124,58,237,0.28)] hover:shadow-[0_24px_55px_rgba(124,58,237,0.32)] transition-all duration-200 hover:-translate-y-[2px]"
               >
                 <Play className="w-4 h-4" />
@@ -753,20 +730,6 @@ function WorkspacesPageInner() {
           </>
         )}
       </div>
-
-      <DashboardStartWorkspace
-        open={startChooserOpen}
-        onClose={() => setStartChooserOpen(false)}
-        onFresh={async () => {
-          setStartChooserOpen(false);
-          await handleStartSession();
-        }}
-      />
-
-      <PartsBinderOverlay
-        open={binderOpen}
-        onClose={() => setBinderOpen(false)}
-      />
 
       {/* Feedback Modal */}
       <Modal
