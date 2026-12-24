@@ -2,41 +2,57 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/authOptions";
 import { prisma } from "@/lib/prisma";
 import type { NextApiRequest, NextApiResponse } from "next";
+import {
+  convertLegacyJournal,
+  deleteEncryptedJournal,
+  getEncryptedJournal,
+  JournalPayloadError,
+  updateEncryptedJournal,
+} from "@/lib/journal/server";
+import { DalAuthorizationError, DalNotFoundError } from "@/lib/dal/errors";
 
 export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
   const session = await getServerSession(req, res, authOptions);
-  if (!session?.user) return res.status(401).end();
+  if (!session?.user?.id) return res.status(401).end();
 
   const userId = session.user.id;
-  const { id } = req.query as { id: string };
+  const rawId = req.query.id;
+  const id = Array.isArray(rawId) ? rawId[0] : rawId;
+  if (!id) return res.status(400).json({ error: "Missing journal id" });
 
-  if (req.method === "GET") {
-    const entry = await prisma.journalEntry.findUnique({
-      where: { id },
-    });
+  try {
+    if (req.method === "GET") {
+      const entry = await getEncryptedJournal(prisma, userId, id);
+      return res.json(entry);
+    }
 
-    if (!entry || entry.userId !== userId) return res.status(404).end();
-    return res.json(entry);
+    if (req.method === "PUT") {
+      const convertLegacy = Boolean(req.body?.convertLegacy);
+      const entry = convertLegacy
+        ? await convertLegacyJournal(prisma, userId, id, req.body)
+        : await updateEncryptedJournal(prisma, userId, id, req.body);
+      return res.json(entry);
+    }
+
+    if (req.method === "DELETE") {
+      await deleteEncryptedJournal(prisma, userId, id);
+      return res.status(204).end();
+    }
+
+    return res.status(405).end();
+  } catch (error) {
+    if (error instanceof JournalPayloadError) {
+      return res.status(400).json({ error: error.message });
+    }
+    if (error instanceof DalAuthorizationError) {
+      return res.status(404).end();
+    }
+    if (error instanceof DalNotFoundError) {
+      return res.status(404).end();
+    }
+    return res.status(500).json({ error: "Journal request failed" });
   }
-
-  if (req.method === "PUT") {
-    const { content } = req.body;
-    const entry = await prisma.journalEntry.update({
-      where: { id },
-      data: { content },
-    });
-    return res.json(entry);
-  }
-
-  if (req.method === "DELETE") {
-    await prisma.journalEntry.delete({
-      where: { id },
-    });
-    return res.status(204).end();
-  }
-
-  res.status(405).end();
 }

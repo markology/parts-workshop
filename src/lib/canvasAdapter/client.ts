@@ -28,6 +28,10 @@ import type {
 } from "./types";
 import { syncSnapshotPartsToBank } from "@/lib/partsBank/client";
 import {
+  clearJournalAdapterMemory,
+  decryptJournalRecords,
+} from "@/lib/journal/client";
+import {
   snapshotBankLinksChanged,
   snapshotHasUnlinkedNamedParts,
   stampBankPartIdOnNode,
@@ -71,6 +75,7 @@ export function forgetCanvasMapMemory(mapId: string): void {
 export function clearCanvasAdapterMemory(): void {
   titleByMapId.clear();
   wrappedMapKeyByMapId.clear();
+  clearJournalAdapterMemory();
 }
 
 async function requireMasterKey(): Promise<CryptoKey> {
@@ -236,8 +241,10 @@ export async function loadCanvasMap(mapId: string): Promise<
   return {
     id: encrypted.id,
     ...snapshot,
-    journalEntries: (encrypted as EncryptedCanvasRead & { journalEntries?: unknown[] })
-      .journalEntries,
+    journalEntries: await decryptJournalRecords(
+      ((encrypted as EncryptedCanvasRead & { journalEntries?: unknown[] })
+        .journalEntries ?? []) as unknown[]
+    ),
     createdAt:
       typeof encrypted.createdAt === "string"
         ? encrypted.createdAt

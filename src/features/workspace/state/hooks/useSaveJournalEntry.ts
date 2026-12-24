@@ -1,5 +1,6 @@
 import { JournalEntry } from "@/features/workspace/types/Journal";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { saveJournalEntry as saveEncryptedJournalEntry } from "@/lib/journal/client";
 
 export const useSaveJournalEntry = () => {
   const queryClient = useQueryClient();
@@ -24,40 +25,21 @@ export const useSaveJournalEntry = () => {
       speakers?: string[];
       journalType?: "normal" | "textThread";
     }) => {
-      const url = nodeId
-        ? `/api/journal/node/${nodeId}`
-        : "/api/journal/global";
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contentJson,
-          contentText,
-          title,
-          entryId,
-          createNewVersion,
-          speakers,
-          journalType,
-        }),
+      const result = await saveEncryptedJournalEntry({
+        nodeId,
+        contentJson,
+        contentText,
+        title,
+        entryId,
+        createNewVersion,
+        speakers,
+        journalType,
       });
-      
-      if (!res.ok) {
-        const errorText = await res.text();
-        let errorMessage = "Had trouble saving journal entry";
-        try {
-          const errorJson = JSON.parse(errorText);
-          errorMessage = errorJson.error || errorMessage;
-        } catch {
-          errorMessage = errorText || errorMessage;
-        }
-        throw new Error(`${errorMessage} (${res.status})`);
-      }
 
-      const result = await res.json();
       if (!result || !result.id) {
         throw new Error("Server returned invalid response");
       }
-      
+
       return result;
     },
     onSuccess: (newEntry) => {

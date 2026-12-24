@@ -3,15 +3,16 @@
  *
  * @param currentNodeIds - An array of node IDs currently in the loaded map.
  */
+import {
+  deleteJournalEntries,
+  listAllJournalEntries,
+} from "@/lib/journal/client";
+
 export async function cleanupOrphanedJournalEntriesFromMap(
   currentNodeIds: string[]
 ) {
   try {
-    const res = await fetch("/api/journal/all");
-    if (!res.ok) throw new Error("Failed to fetch journal entries");
-
-    const allEntries: { id: string; nodeId?: string | null }[] =
-      await res.json();
+    const allEntries = await listAllJournalEntries();
 
     const nodeIdSet = new Set(currentNodeIds);
 
@@ -24,16 +25,7 @@ export async function cleanupOrphanedJournalEntriesFromMap(
       return;
     }
 
-    const deleteRes = await fetch("/api/journal/delete-many", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ids: orphanedIds }),
-    });
-
-    if (!deleteRes.ok)
-      throw new Error("Failed to delete orphaned journal entries");
-
-    const { deleted } = await deleteRes.json();
+    const deleted = await deleteJournalEntries(orphanedIds);
     console.log(`🧹 Cleaned up ${deleted} orphaned journal entries.`);
   } catch (error) {
     console.error("❌ Orphan cleanup failed:", error);

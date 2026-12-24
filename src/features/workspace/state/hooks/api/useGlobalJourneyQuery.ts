@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
+import { loadLatestJournalEntry } from "@/lib/journal/client";
 
 export const useGlobalJournalQuery = () =>
   useQuery({
     queryKey: ["journal", "global"],
     queryFn: async () => {
-      const res = await fetch("/api/journal/global");
-      return res.json(); // returns { id, content }
+      return loadLatestJournalEntry({});
     },
     staleTime: Infinity,
     refetchOnWindowFocus: false,

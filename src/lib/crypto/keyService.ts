@@ -27,6 +27,8 @@ export type KeyBundleResponse = {
   hasKmsWrap: boolean;
   /** AES-KW wrap of the per-user Parts Bank DEK. Ciphertext only. */
   wrappedPartsBankKey: string | null;
+  /** AES-KW wrap of the per-user journal DEK. Ciphertext only. */
+  wrappedJournalKey: string | null;
 };
 
 /**
@@ -96,6 +98,7 @@ async function toBundleResponse(
     hasRecoveryKey: Boolean(record.recoveryKeyHash),
     hasKmsWrap: Boolean(record.kmsWrappedMasterKey),
     wrappedPartsBankKey: record.wrappedPartsBankKey ?? null,
+    wrappedJournalKey: record.wrappedJournalKey ?? null,
   };
 }
 
@@ -114,6 +117,32 @@ export async function storeWrappedPartsBankKey(
     userId,
     userId,
     wrappedPartsBankKey
+  );
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { vaultTier: true },
+  });
+  if (!user) {
+    throw new KeyServiceError("User not found", 404);
+  }
+  return toBundleResponse(user.vaultTier, record);
+}
+
+export async function storeWrappedJournalKey(
+  db: PrismaClient,
+  userId: string,
+  wrappedJournalKey: string
+): Promise<KeyBundleResponse> {
+  if (!wrappedJournalKey || wrappedJournalKey.length < 16) {
+    throw new KeyServiceError("wrappedJournalKey is required", 400);
+  }
+
+  await getOrInitKeyBundle(db, userId);
+  const record = await userKeys.setWrappedJournalKeyIfAbsent(
+    db,
+    userId,
+    userId,
+    wrappedJournalKey
   );
   const user = await db.user.findUnique({
     where: { id: userId },

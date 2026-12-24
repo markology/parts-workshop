@@ -47,6 +47,16 @@ export async function generatePartsBankDek(
   return generateMapDek(extractable);
 }
 
+/**
+ * Generate a per-user journal DEK (AES-256-GCM).
+ * Many journal entries are global or have no mapId, so a per-map key does not fit.
+ */
+export async function generateJournalDek(
+  extractable = true
+): Promise<CryptoKey> {
+  return generateMapDek(extractable);
+}
+
 /** Import raw 32-byte material as an AES-KW master key. */
 export async function importMasterKeyRaw(
   raw: Uint8Array,
@@ -117,6 +127,23 @@ export async function wrapPartsBankDek(
 
 /** Unwrap the Parts Bank DEK with the User Master Key (AES-KW). */
 export async function unwrapPartsBankDek(
+  wrappedDekBase64: string,
+  masterKey: CryptoKey,
+  extractable = false
+): Promise<CryptoKey> {
+  return unwrapMapDek(wrappedDekBase64, masterKey, extractable);
+}
+
+/** Wrap the journal DEK with the User Master Key (AES-KW). */
+export async function wrapJournalDek(
+  dek: CryptoKey,
+  masterKey: CryptoKey
+): Promise<string> {
+  return wrapMapDek(dek, masterKey);
+}
+
+/** Unwrap the journal DEK with the User Master Key (AES-KW). */
+export async function unwrapJournalDek(
   wrappedDekBase64: string,
   masterKey: CryptoKey,
   extractable = false
