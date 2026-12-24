@@ -15,7 +15,7 @@ vi.mock("next-auth", () => ({
 }));
 
 import { getServerSession } from "next-auth";
-import handler from "./[id]";
+import handler from "@/pages/api/maps/[id]";
 
 const db = new PrismaClient();
 
