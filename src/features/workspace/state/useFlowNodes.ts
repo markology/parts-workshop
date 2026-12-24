@@ -30,8 +30,11 @@ import {
   useNodesState,
   useReactFlow,
 } from "@xyflow/react";
-import { v4 as uuidv4 } from "uuid";
 import { useDeleteJournalEntry } from "@/features/workspace/state/hooks/useDeleteJournalEntry";
+import {
+  canvasNodeFromSidebarImpression,
+  impressionIdLocations,
+} from "./lib/moveSidebarImpression";
 
 export type NodeActions = ReturnType<typeof useFlowNodes>;
 
@@ -574,22 +577,20 @@ export const useFlowNodes = () => {
             node.type === "part" && isPointInsideNode(position, node)
         );
       const { id, type, label } = impressionData;
+      const alreadyPlaced = impressionIdLocations(
+        id,
+        nodes,
+        useWorkingStore.getState().sidebarImpressions
+      ).some((location) => location !== "sidebar");
+      if (alreadyPlaced) {
+        return;
+      }
 
-      const newNode: ImpressionNode = {
-        id: uuidv4(),
-        type,
+      const newNode = canvasNodeFromSidebarImpression(
+        { id, type, label },
         position,
-        hidden: !!partNodeToInsertImpression,
-        data: {
-          label, // Ensure label is included
-          parentNodeId: partNodeToInsertImpression?.id || null,
-        },
-        style: {
-          backgroundColor: "transparent",
-          border: "none",
-          borderRadius: 5,
-        },
-      };
+        partNodeToInsertImpression?.id || null
+      );
 
       if (partNodeToInsertImpression) {
         insertImpressionToPart(
