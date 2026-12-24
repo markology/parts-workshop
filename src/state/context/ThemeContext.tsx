@@ -105,15 +105,10 @@ export const ThemeContextProvider = ({
   const themeClassRef = useRef<string>("");
   const isInitialMount = useRef(true);
 
-  // Workspace node and details styles live under theme-light / theme-dark.
-  // /parts renders those same components, so it needs the same theme class.
+  // Check if we're in a workspace route
   const isInWorkspace = useMemo(() => {
     if (typeof window === "undefined") return false;
-    return Boolean(
-      pathname?.startsWith("/workspace/") ||
-        pathname === "/parts" ||
-        pathname?.startsWith("/parts/")
-    );
+    return pathname?.startsWith("/workspace/") ?? false;
   }, [pathname]);
 
   // Derive isDark from themePref (mode)
@@ -146,17 +141,9 @@ export const ThemeContextProvider = ({
     const root = document.documentElement;
     
     if (isInWorkspace) {
-      // A map can keep its own activeTheme. /parts follows the site light/dark toggle.
-      const partsRoute = pathname === "/parts" || Boolean(pathname?.startsWith("/parts/"));
-      const routeTheme = partsRoute
-        ? activeTheme === "cherry" && isDark
-          ? "cherry"
-          : isDark
-            ? "dark"
-            : "light"
-        : activeTheme;
-      const newThemeClass = `theme-${routeTheme}`;
-      const currentTheme = getTheme(routeTheme);
+      // Apply theme classes and CSS variables only when in workspace
+      const newThemeClass = `theme-${activeTheme}`;
+      const currentTheme = getTheme(activeTheme);
       
       // Remove all theme-* classes, then put the current one back.
       root.classList.remove("theme-light", "theme-dark", "theme-cherry");
@@ -219,7 +206,7 @@ export const ThemeContextProvider = ({
     }
     
     isInitialMount.current = false;
-  }, [activeTheme, isDark, isInWorkspace, pathname]);
+  }, [activeTheme, isInWorkspace]);
 
   // Set theme preference
   const setThemePref = (pref: ThemePref, persistGlobal: boolean = true) => {

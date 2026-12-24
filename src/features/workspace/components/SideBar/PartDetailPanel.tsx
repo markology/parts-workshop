@@ -89,13 +89,7 @@ const isMac = () => {
   );
 };
 
-const PartDetailPanel = ({
-  readOnly = false,
-  collectionSidebar,
-}: {
-  readOnly?: boolean;
-  collectionSidebar?: React.ReactNode;
-} = {}) => {
+const PartDetailPanel = () => {
   const selectedPartId = useUIStore((s) => s.selectedPartId);
   const setSelectedPartId = useUIStore((s) => s.setSelectedPartId);
   const shouldAutoEditPart = useUIStore((s) => s.shouldAutoEditPart);
@@ -211,17 +205,17 @@ const PartDetailPanel = ({
 
   // Load journal entries when part is selected
   useEffect(() => {
-    if (selectedPartId && !readOnly) {
+    if (selectedPartId) {
       loadJournalEntries();
     }
-  }, [selectedPartId, readOnly]);
+  }, [selectedPartId]);
 
   // Refresh journal entries after closing the journal drawer (e.g., after saving)
   useEffect(() => {
-    if (!readOnly && !journalIsOpen && selectedPartId) {
+    if (!journalIsOpen && selectedPartId) {
       loadJournalEntries();
     }
-  }, [journalIsOpen, lastSavedJournalDataText, selectedPartId, readOnly]);
+  }, [journalIsOpen, lastSavedJournalDataText, selectedPartId]);
 
   // Track active section on scroll using Intersection Observer
   useEffect(() => {
@@ -341,11 +335,7 @@ const PartDetailPanel = ({
       setTempPartType(
         (data.customPartType as string) || (data.partType as string) || ""
       );
-      setTempAge(
-        data.age === undefined || data.age === null || data.age === ""
-          ? "Unknown"
-          : String(data.age)
-      );
+      setTempAge((data.age as string) || "Unknown");
       setTempGender((data.gender as string) || "");
     }
   }, [selectedPartId, partNode]); // Only sync when selectedPartId or partNode changes
@@ -358,18 +348,15 @@ const PartDetailPanel = ({
     const originalScratchpad = (data.scratchpad as string) || "";
     const originalPartType =
       (data.customPartType as string) || (data.partType as string) || "";
-    const originalAge =
-      data.age === undefined || data.age === null || data.age === ""
-        ? "Unknown"
-        : String(data.age);
+    const originalAge = (data.age as string) || "Unknown";
     const originalGender = (data.gender as string) || "";
 
     return (
       tempName.trim() !== originalName.trim() ||
       tempScratchpad.trim() !== originalScratchpad.trim() ||
       tempPartType !== originalPartType ||
-      (tempAge === "" || tempAge === "Unknown" ? "" : String(tempAge).trim()) !==
-        (originalAge === "Unknown" ? "" : String(originalAge).trim()) ||
+      (tempAge === "" || tempAge === "Unknown" ? "" : tempAge.trim()) !==
+        (originalAge === "Unknown" ? "" : originalAge.trim()) ||
       tempGender.trim() !== originalGender.trim()
     );
   }, [
@@ -386,7 +373,7 @@ const PartDetailPanel = ({
 
   // Separate effect to handle auto-edit flag when part is selected
   useEffect(() => {
-    if (!readOnly && partNode && selectedPartId && shouldAutoEditPart) {
+    if (partNode && selectedPartId && shouldAutoEditPart) {
       // Enable edit mode and reset flag
       // Use a small delay to ensure the component is fully rendered
       const timer = setTimeout(() => {
@@ -395,7 +382,7 @@ const PartDetailPanel = ({
       }, 50);
       return () => clearTimeout(timer);
     }
-  }, [selectedPartId, partNode, shouldAutoEditPart, setShouldAutoEditPart, readOnly]);
+  }, [selectedPartId, partNode, shouldAutoEditPart, setShouldAutoEditPart]);
 
   // Helper to get content text from entry (supports both new and legacy formats)
   const getEntryContentText = (entry: any): string => {
@@ -445,7 +432,7 @@ const PartDetailPanel = ({
   };
 
   const loadJournalEntries = async () => {
-    if (!selectedPartId || readOnly) return;
+    if (!selectedPartId) return;
 
     setIsLoadingJournal(true);
     try {
@@ -482,7 +469,7 @@ const PartDetailPanel = ({
   };
 
   const deleteJournalEntry = async (entryId: string) => {
-    if (!selectedPartId || readOnly) return;
+    if (!selectedPartId) return;
 
     const confirmed = window.confirm(
       "Are you sure you want to delete this journal entry?"
@@ -515,7 +502,7 @@ const PartDetailPanel = ({
     impressionType: string,
     impressionId: string
   ) => {
-    if (readOnly || !selectedPartId || !partNode) return;
+    if (!selectedPartId || !partNode) return;
 
     const currentImpressions =
       (partNode.data[
@@ -538,7 +525,7 @@ const PartDetailPanel = ({
     e.preventDefault();
     e.stopPropagation();
 
-    if (readOnly || !selectedPartId || !partNode) return;
+    if (!selectedPartId || !partNode) return;
 
     // Get impression data from sidebar store or dataTransfer
     let impressionData: {
@@ -626,7 +613,7 @@ const PartDetailPanel = ({
     impressionType: string,
     impressionId: string
   ) => {
-    if (readOnly || !selectedPartId || !partNode) return;
+    if (!selectedPartId || !partNode) return;
 
     const currentImpressions =
       (partNode.data[
@@ -695,7 +682,7 @@ const PartDetailPanel = ({
   }, [relatedEdges, nodes, selectedPartId]);
 
   const addListItem = (field: string, newItem: string) => {
-    if (readOnly || !selectedPartId || !partNode || newItem.trim() === "") return;
+    if (!selectedPartId || !partNode || newItem.trim() === "") return;
 
     const currentList =
       (partNode.data[field as keyof typeof partNode.data] as string[]) || [];
@@ -708,7 +695,7 @@ const PartDetailPanel = ({
   };
 
   const removeListItem = (field: string, index: number) => {
-    if (readOnly || !selectedPartId || !partNode) return;
+    if (!selectedPartId || !partNode) return;
 
     const currentList =
       (partNode.data[field as keyof typeof partNode.data] as string[]) || [];
@@ -723,12 +710,12 @@ const PartDetailPanel = ({
   };
 
   const saveAllInfo = () => {
-    if (readOnly || !selectedPartId || !partNode) return;
+    if (!selectedPartId || !partNode) return;
 
     const trimmedName = tempName.trim();
     const trimmedScratchpad = tempScratchpad.trim();
     const trimmedAge =
-      tempAge === "" || tempAge === "Unknown" ? "" : String(tempAge).trim();
+      tempAge === "" || tempAge === "Unknown" ? "" : tempAge.trim();
     const trimmedGender = tempGender.trim();
 
     // Use requestAnimationFrame to batch the update and avoid ResizeObserver issues
@@ -767,7 +754,7 @@ const PartDetailPanel = ({
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!readOnly && file && selectedPartId && partNode) {
+    if (file && selectedPartId && partNode) {
       const reader = new FileReader();
       reader.onload = (event) => {
         const imageUrl = event.target?.result as string;
@@ -808,7 +795,7 @@ const PartDetailPanel = ({
   // When adding an impression, softly blur the background card
 
   const handleDeletePart = () => {
-    if (readOnly || !selectedPartId) return;
+    if (!selectedPartId) return;
     const confirmed = window.confirm(
       "Delete this part and all related connections?"
     );
@@ -831,7 +818,7 @@ const PartDetailPanel = ({
   const impressionDisplayOffset = 16; // left-4 = 16px
   const impressionDisplayTotal =
     impressionDisplayWidth + impressionDisplayOffset;
-  const shouldShiftForImpressionDisplay = !readOnly && windowWidth >= 1400;
+  const shouldShiftForImpressionDisplay = windowWidth >= 1400;
   const shiftAmount = shouldShiftForImpressionDisplay
     ? impressionDisplayTotal / 2
     : 0;
@@ -872,9 +859,7 @@ const PartDetailPanel = ({
           <div className="flex flex-row flex-1 overflow-hidden min-h-0">
             {/* Table of Contents - Left Column */}
             {windowWidth >= 800 && (
-              <div
-                className={`${collectionSidebar ? "w-[220px]" : "w-52"} flex-shrink-0 flex flex-col border-r ${collectionSidebar ? "min-h-0 overflow-hidden" : "overflow-visible"} bg-[var(--theme-part-detail-nav-bg)] border-r-[var(--theme-border)]`}
-              >
+              <div className="w-52 flex-shrink-0 flex flex-col border-r overflow-visible bg-[var(--theme-part-detail-nav-bg)] border-r-[var(--theme-border)]">
                 {/* Part Name Header */}
                 <div className="px-5 pt-5 pb-3 border-b bg-[var(--theme-card)] border-b-[var(--theme-border)]">
                   <h2 className="text-sm font-semibold truncate text-[var(--theme-text-primary)]">
@@ -884,7 +869,7 @@ const PartDetailPanel = ({
                       "Untitled"}
                   </h2>
                 </div>
-                <nav className={`${collectionSidebar ? "shrink-0" : "min-h-0 flex-1"} overflow-y-auto px-5 py-5 space-y-2 overflow-x-visible`}>
+                <nav className="flex-1 overflow-y-auto px-5 py-5 space-y-2 overflow-x-visible">
                   <button
                     onClick={() => scrollToSection(infoRef, "info")}
                     className={`w-full text-left px-3.5 py-2.5 rounded-lg text-sm font-medium transition-none ${
@@ -961,37 +946,16 @@ const PartDetailPanel = ({
                     </div>
                   </button>
                 </nav>
-                {collectionSidebar ? (
-                  <div className="mt-auto flex min-h-0 flex-1 flex-col border-t border-[var(--theme-border)]">
-                    {collectionSidebar}
-                  </div>
-                ) : null}
               </div>
             )}
 
             {/* Main Content - Right Column */}
             <div
-              className={`${windowWidth < 800 ? "w-full" : "flex-1"} ${
-                collectionSidebar && windowWidth > 0 && windowWidth < 800
-                  ? "flex flex-col"
-                  : ""
-              } pl-8 overflow-hidden max-h-[85vh] pr-[15px] pt-[20px] pb-[20px]`}
+              className={`${windowWidth < 800 ? "w-full" : "flex-1"} pl-8 overflow-hidden max-h-[85vh] pr-[15px] pt-[20px] pb-[20px]`}
             >
-              {collectionSidebar && windowWidth > 0 && windowWidth < 800 ? (
-                <div
-                  className="mb-3 mr-[15px] flex max-h-[42%] min-h-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--theme-border)]"
-                  data-parts-phone-actions
-                >
-                  {collectionSidebar}
-                </div>
-              ) : null}
               <div
                 ref={scrollableContentRef}
-                className={`overflow-y-scroll space-y-12 bg-transparent ${
-                  collectionSidebar && windowWidth > 0 && windowWidth < 800
-                    ? "min-h-0 flex-1"
-                    : "h-full"
-                } pr-[15px] pt-[12px] pb-[22px]`}
+                className={`overflow-y-scroll space-y-12 bg-transparent h-full pr-[15px] pt-[12px] pb-[22px]`}
               >
                 {/* Info Section */}
                 <div ref={infoRef} className="relative space-y-4 mb-12">
@@ -1002,7 +966,7 @@ const PartDetailPanel = ({
                           <User className="w-[17px] h-[17px] text-[#8f85e7]" />
                           Info
                         </h3>
-                        {!readOnly && !isEditingInfo && (
+                        {!isEditingInfo && (
                           <button
                             onClick={() => {
                               setIsEditingInfo((prev) => !prev);
@@ -1016,7 +980,7 @@ const PartDetailPanel = ({
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      {!readOnly && isEditingInfo && (
+                      {isEditingInfo && (
                         <button
                           type="button"
                           onClick={saveAllInfo}
@@ -1047,7 +1011,7 @@ const PartDetailPanel = ({
                           Save changes
                         </button>
                       )}
-                      {!readOnly && isEditingInfo && (
+                      {isEditingInfo && (
                         <button
                           type="button"
                           onClick={() => setIsEditingInfo(false)}
@@ -1056,7 +1020,6 @@ const PartDetailPanel = ({
                           Cancel
                         </button>
                       )}
-                      {!readOnly && (
                       <button
                         disabled
                         className="flex items-center gap-2 px-3 py-2 rounded-full text-sm font-medium border cursor-not-allowed opacity-50 theme-light:border-slate-300/50 theme-light:bg-slate-100/50 theme-dark:border-slate-600/40 theme-dark:bg-slate-950/30 text-slate-400"
@@ -1064,15 +1027,12 @@ const PartDetailPanel = ({
                         <Sparkles className="w-4 h-4 text-slate-400" />
                         <span>Deepen</span>
                       </button>
-                      )}
-                      {!readOnly && (
                       <button
                         onClick={handleDeletePart}
                         className="flex items-center justify-center px-3 py-2 rounded-full text-sm font-medium border border-transparent hover:bg-rose-500/20 theme-light:text-rose-400 theme-light:hover:text-rose-500 theme-dark:text-rose-300 theme-dark:hover:text-rose-200"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
-                      )}
                     </div>
                   </div>
 
@@ -1097,22 +1057,13 @@ const PartDetailPanel = ({
                                 height={256}
                                 className="w-full h-full object-cover"
                               />
-                              {!readOnly && (
                               <button
                                 onClick={() => fileInputRef.current?.click()}
                                 className="absolute inset-0 bg-black/0 group-hover:bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100"
                               >
                                 <Upload className="w-8 h-8 text-white" />
                               </button>
-                              )}
                             </>
-                          ) : readOnly ? (
-                            <div className="w-full h-full theme-light:bg-gray-100 theme-dark:bg-gray-600 flex flex-col items-center justify-center">
-                              <SquareUserRound
-                                size={64}
-                                className="theme-light:text-gray-400 theme-dark:text-gray-300"
-                              />
-                            </div>
                           ) : (
                             <button
                               onClick={() => fileInputRef.current?.click()}
@@ -1127,7 +1078,6 @@ const PartDetailPanel = ({
                               </span>
                             </button>
                           )}
-                          {!readOnly && (
                           <input
                             ref={fileInputRef}
                             type="file"
@@ -1135,7 +1085,6 @@ const PartDetailPanel = ({
                             onChange={handleImageUpload}
                             className="hidden"
                           />
-                          )}
                         </div>
                       </div>
 
@@ -1148,7 +1097,7 @@ const PartDetailPanel = ({
                               <label className="text-xs font-medium uppercase tracking-wide theme-light:text-slate-500 theme-dark:text-slate-400">
                                 Name
                               </label>
-                              {!readOnly && isEditingInfo ? (
+                              {isEditingInfo ? (
                                 <input
                                   type="text"
                                   value={tempName}
@@ -1185,7 +1134,7 @@ theme-dark:shadow-none`}
                               <label className="text-xs font-medium uppercase tracking-wide theme-light:text-slate-500 theme-dark:text-slate-400">
                                 Part Type
                               </label>
-                              {!readOnly && isEditingInfo ? (
+                              {isEditingInfo ? (
                                 <div className="flex flex-wrap gap-2 pl-0.5">
                                   {["manager", "firefighter", "exile"].map(
                                     (type) => {
@@ -1359,7 +1308,7 @@ theme-dark:shadow-none`}
                             >
                               Age
                             </label>
-                            {!readOnly && isEditingInfo ? (
+                            {isEditingInfo ? (
                               <input
                                 type="number"
                                 value={
@@ -1426,7 +1375,7 @@ theme-dark:shadow-none
                             >
                               Gender
                             </label>
-                            {!readOnly && isEditingInfo ? (
+                            {isEditingInfo ? (
                               <input
                                 type="text"
                                 value={tempGender}
@@ -1485,7 +1434,7 @@ theme-dark:shadow-none "
                           >
                             Description
                           </label>
-                          {!readOnly && isEditingInfo ? (
+                          {isEditingInfo ? (
                             <textarea
                               value={tempScratchpad}
                               onChange={(e) =>
@@ -1543,8 +1492,8 @@ theme-dark:shadow-none "
                   {/* Flexible Layout for Impressions */}
                   <div
                     className="space-y-4"
-                    onDrop={readOnly ? undefined : handleDropImpression}
-                    onDragOver={readOnly ? undefined : handleDragOver}
+                    onDrop={handleDropImpression}
+                    onDragOver={handleDragOver}
                   >
                     {/* All Impressions: emotion, thought, sensation, behavior, other */}
                     <div className="columns-1 lg:columns-2 gap-4 space-y-4">
@@ -1580,7 +1529,6 @@ theme-dark:shadow-none "
                                   {impressions.length}
                                 </span>
                               </div>
-                              {!readOnly && (
                               <button
                                 onClick={() => {
                                   if (selectedPartId) {
@@ -1610,7 +1558,6 @@ theme-dark:shadow-none "
                               >
                                 Add
                               </button>
-                              )}
                             </div>
 
                             <div className="space-y-2 mb-2">
@@ -1630,7 +1577,6 @@ theme-dark:shadow-none "
                                       <span className="font-medium text-xs">
                                         {imp.data?.label || imp.id}
                                       </span>
-                                      {!readOnly && (
                                       <div className="flex gap-1 opacity-0 group-hover:opacity-100">
                                         <button
                                           onClick={() =>
@@ -1663,7 +1609,6 @@ theme-dark:shadow-none "
                                           <X size={14} />
                                         </button>
                                       </div>
-                                      )}
                                     </div>
                                   );
                                 })
@@ -1709,7 +1654,6 @@ theme-dark:shadow-none "
                             <Heart className="w-4 h-4 text-[#6ba2d1]" />
                             Needs
                           </h4>
-                          {!readOnly && (
                           <button
                             onClick={() => {
                               setAddingNeedsOrFears("needs");
@@ -1723,7 +1667,6 @@ theme-dark:shadow-none "
                           >
                             Add
                           </button>
-                          )}
                         </div>
                         <div className="space-y-2">
                           {((data.needs as string[]) || []).map(
@@ -1735,7 +1678,6 @@ theme-dark:shadow-none "
                                 <span className="text-xs font-medium leading-relaxed text-[#6ba2d1]">
                                   {need}
                                 </span>
-                                {!readOnly && (
                                 <button
                                   onClick={() => removeListItem("needs", index)}
                                   className="opacity-0 group-hover:opacity-100 p-1"
@@ -1743,7 +1685,6 @@ theme-dark:shadow-none "
                                 >
                                   <X size={14} />
                                 </button>
-                                )}
                               </div>
                             )
                           )}
@@ -1771,7 +1712,6 @@ theme-dark:shadow-none "
                             <Shield className="w-4 h-4 text-[#f78585]" />
                             Fears
                           </h4>
-                          {!readOnly && (
                           <button
                             onClick={() => {
                               setAddingNeedsOrFears("fears");
@@ -1785,7 +1725,6 @@ theme-dark:shadow-none "
                           >
                             Add
                           </button>
-                          )}
                         </div>
                         <div className="space-y-2">
                           {((data.fears as string[]) || []).map(
@@ -1797,7 +1736,6 @@ theme-dark:shadow-none "
                                 <span className="text-xs font-medium leading-relaxed text-[#f78585]">
                                   {fear}
                                 </span>
-                                {!readOnly && (
                                 <button
                                   onClick={() => removeListItem("fears", index)}
                                   className="opacity-0 group-hover:opacity-100 p-1"
@@ -1805,7 +1743,6 @@ theme-dark:shadow-none "
                                 >
                                   <X size={14} />
                                 </button>
-                                )}
                               </div>
                             )
                           )}
@@ -1830,7 +1767,7 @@ theme-dark:shadow-none "
                         <BookOpen className="w-[17px] h-[17px] text-amber-600" />
                         Journal
                       </h3>
-                      {!readOnly && !isLoadingJournal && (
+                      {!isLoadingJournal && (
                         <div className="flex items-center gap-3">
                           <button
                             onClick={() => {
@@ -1901,7 +1838,6 @@ theme-dark:shadow-none "
                               Start writing about this part to see entries here.
                             </p>
                           </div>
-                          {!readOnly && (
                           <div className="flex justify-center">
                             <button
                               onClick={() => {
@@ -1923,7 +1859,6 @@ theme-dark:shadow-none "
                               New Entry
                             </button>
                           </div>
-                          )}
                         </div>
                       ) : (
                         <div className="space-y-3">
@@ -2386,7 +2321,7 @@ theme-dark:shadow-none "
               </div>
 
               {/* Needs/Fears Input Modal */}
-              {!readOnly && addingNeedsOrFears && (
+              {addingNeedsOrFears && (
                 <div
                   className="fixed inset-0 z-[55] flex items-center justify-center px-4"
                   onClick={(e) => {

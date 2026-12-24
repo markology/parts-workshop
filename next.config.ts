@@ -15,6 +15,20 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: "/parts",
+        destination: "/dashboard",
+        permanent: false,
+      },
+      {
+        source: "/parts/:partId/focus",
+        destination: "/dashboard",
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     return [
       {
