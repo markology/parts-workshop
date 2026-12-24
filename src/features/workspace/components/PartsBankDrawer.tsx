@@ -20,7 +20,7 @@ import {
   type PartsBankSort,
 } from "@/lib/partsBank";
 import type { PartNode, PartNodeData, WorkshopNode } from "@/features/workspace/types/Nodes";
-import { saveCanvasMap } from "@/lib/canvasAdapter/client";
+import { enqueueMapSave } from "@/features/workspace/state/lib/mapSaveCoordinator";
 import { useThemeContext } from "@/state/context/ThemeContext";
 
 function partTypeLabel(entry: DecryptedPartsBankEntry): string {
@@ -91,16 +91,15 @@ export default function PartsBankDrawer() {
   const persistMap = async (nodesToSave?: WorkshopNode[]) => {
     const state = useWorkingStore.getState();
     if (!state.mapId) return;
-    const saved = await saveCanvasMap(state.mapId, {
+    await enqueueMapSave({
+      mapId: state.mapId,
+      hydrated: state.hydrated,
       title: "",
       nodes: (nodesToSave ?? state.nodes) as never,
       edges: state.edges as never,
       sidebarImpressions: state.sidebarImpressions,
       workspaceBgColor: state.workspaceBgColor,
     });
-    if (Array.isArray(saved.nodes)) {
-      useWorkingStore.getState().setState({ nodes: saved.nodes as never });
-    }
   };
 
   const handleImport = async (

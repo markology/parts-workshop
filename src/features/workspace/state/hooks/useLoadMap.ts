@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { loadCanvasMap } from "@/lib/canvasAdapter/client";
+import { waitForMapSave } from "../lib/mapSaveCoordinator";
 import { withWorkspacePartNodeStyle } from "@/lib/partsBank/workspace";
 import type { WorkshopNode } from "@/features/workspace/types/Nodes";
 import type { JournalEntry } from "@/features/workspace/types/Journal";
@@ -9,6 +10,7 @@ export const useLoadMap = (mapId: string) => {
   return useQuery({
     queryKey: ["map", mapId],
     queryFn: async () => {
+      await waitForMapSave(mapId);
       const map = await loadCanvasMap(mapId);
       return {
         ...map,

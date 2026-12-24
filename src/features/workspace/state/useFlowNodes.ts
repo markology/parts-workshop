@@ -40,6 +40,7 @@ import {
   journalIdsForDeletedNodes,
   nestedImpressionIds,
 } from "./lib/journalIdsForDeletedNodes";
+import { publishLiveCanvas } from "./lib/liveCanvas";
 
 export type NodeActions = ReturnType<typeof useFlowNodes>;
 
@@ -111,12 +112,13 @@ export const useFlowNodes = () => {
   }, [nodes]);
 
   useEffect(() => {
+    publishLiveCanvas(useWorkingStore.getState().mapId, nodes, edges);
     const handle = requestIdle(() => {
       useWorkingStore.getState().setState({ nodes });
     });
 
     return () => cancelIdle(handle);
-  }, [nodes]);
+  }, [nodes, edges]);
 
   useEffect(() => {
     const handle = requestIdle(() => {

@@ -1,35 +1,28 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSaveMap } from "./useSaveMap";
 import { useWorkingStore } from "../stores/useWorkingStore";
-import { saveCanvasMap } from "@/lib/canvasAdapter/client";
+import { useThemeContext } from "@/state/context/ThemeContext";
+import {
+  isWorkingMapDirty,
+  saveWorkingMap,
+} from "../lib/mapSaveCoordinator";
 
 export const useAutoSave = () => {
   const saveMap = useSaveMap();
-  const lastSavedState = useRef<string | null>(null);
+  const { activeTheme } = useThemeContext();
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveCheck, setSaveCheck] = useState(false);
 
-  const getCurrentSnapshot = () => {
-    const { nodes, edges, sidebarImpressions, journalEntries } =
-      useWorkingStore.getState();
-    return JSON.stringify({ nodes, edges, sidebarImpressions, journalEntries });
-  };
-
-  const isDirty = () => {
-    const current = getCurrentSnapshot();
-    return current !== lastSavedState.current;
-  };
-
   const saveIfDirty = () => {
-    if (!isDirty()) return;
+    const { mapId } = useWorkingStore.getState();
+    if (!isWorkingMapDirty(mapId, activeTheme)) return;
 
     setIsSaving(true);
     saveMap.mutate(undefined, {
       onSuccess: () => {
-        lastSavedState.current = getCurrentSnapshot();
         setIsSaving(false);
         setSaveCheck(true);
         setTimeout(() => setSaveCheck(false), 1000);
@@ -49,26 +42,13 @@ export const useAutoSave = () => {
   // Save on tab close — encrypt first, then keepalive fetch (never plaintext beacon).
   useEffect(() => {
     const handleBeforeUnload = () => {
-      if (!isDirty()) return;
-      const { mapId, nodes, edges, sidebarImpressions, workspaceBgColor } =
-        useWorkingStore.getState();
-      void saveCanvasMap(mapId, {
-        title: "",
-        nodes: nodes as never,
-        edges: edges as never,
-        sidebarImpressions,
-        workspaceBgColor,
-      }).then((saved) => {
-        if (Array.isArray(saved.nodes)) {
-          useWorkingStore.getState().setState({
-            nodes: saved.nodes as never,
-          });
-        }
-      });
+      const { mapId } = useWorkingStore.getState();
+      if (!isWorkingMapDirty(mapId, activeTheme)) return;
+      void saveWorkingMap(mapId, activeTheme);
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, []);
+  }, [activeTheme]);
 
   return {
     saveNow: saveIfDirty,

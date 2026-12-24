@@ -28,7 +28,8 @@ import { useFlowNodesContext } from "../state/FlowNodesContext";
 import { useThemeContext } from "@/state/context/ThemeContext";
 import { useTheme } from "@/features/workspace/hooks/useTheme";
 import type { ActiveTheme } from "@/features/workspace/constants/theme";
-import { saveCanvasMap } from "@/lib/canvasAdapter/client";
+import { useSaveMapOnLeave } from "../state/hooks/useSaveMapOnLeave";
+import { queueCanvasSave } from "../state/lib/mapSaveCoordinator";
 import { usePathname } from "next/navigation";
 // import TourOverlay from "./TourOverlay";
 
@@ -503,7 +504,7 @@ export default function CanvasClient({
                 `[CanvasClient] Saving default workspace theme:`,
                 savePayload
               );
-              const result = await saveCanvasMap(data.id, savePayload);
+              const result = await queueCanvasSave(data.id, savePayload);
               console.log(`[CanvasClient] Default workspace theme saved:`, {
                 workspaceThemeToUse,
                 result,
@@ -620,6 +621,9 @@ export default function CanvasClient({
       });
     };
   }, [mapId]);
+
+  // Snapshot and save after the cleanup above is registered, so this runs first.
+  useSaveMapOnLeave(mapId);
 
   if (typeof window !== "undefined") {
     window.onerror = function (msg, url, lineNo, columnNo, error) {

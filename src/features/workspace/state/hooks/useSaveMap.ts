@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useWorkingStore } from "../stores/useWorkingStore";
 import { useThemeContext } from "@/state/context/ThemeContext";
-import { saveCanvasMap } from "@/lib/canvasAdapter/client";
+import { saveWorkingMap } from "../lib/mapSaveCoordinator";
 
 export const useSaveMap = () => {
   const queryClient = useQueryClient();
@@ -9,17 +9,12 @@ export const useSaveMap = () => {
 
   return useMutation({
     mutationFn: async () => {
-      const { mapId, nodes, edges, sidebarImpressions, workspaceBgColor } =
-        useWorkingStore.getState();
-
-      return saveCanvasMap(mapId, {
-        title: "",
-        nodes: nodes as never,
-        edges: edges as never,
-        sidebarImpressions,
-        workspaceBgColor,
-        activeTheme,
-      });
+      const { mapId } = useWorkingStore.getState();
+      const saved = await saveWorkingMap(mapId, activeTheme);
+      if (!saved) {
+        throw new Error("Cannot save this map");
+      }
+      return saved;
     },
 
     onSuccess: (data) => {
@@ -30,11 +25,6 @@ export const useSaveMap = () => {
         ...previous,
         ...data,
       });
-      if (Array.isArray(data.nodes)) {
-        useWorkingStore.getState().setState({
-          nodes: data.nodes as never,
-        });
-      }
     },
   });
 };
