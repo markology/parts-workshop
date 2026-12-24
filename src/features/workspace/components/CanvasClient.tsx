@@ -353,6 +353,7 @@ export default function CanvasClient({
   const previousActiveThemeRef = useRef<ActiveTheme | null>(null);
   const workspaceThemeAppliedRef = useRef(false);
   const lastAppliedMapIdRef = useRef<string | null>(null);
+  const hydratedMapIdRef = useRef<string | null>(null);
   const isInWorkspaceRef = useRef(true);
   const prevPathnameRef = useRef<string | null>(null);
   const isRestoringThemeRef = useRef(false);
@@ -409,6 +410,15 @@ export default function CanvasClient({
 
   useEffect(() => {
     if (data && typeof data === "object" && "id" in data) {
+      const store = useWorkingStore.getState();
+      if (
+        hydratedMapIdRef.current === data.id &&
+        store.mapId === data.id &&
+        store.hydrated
+      ) {
+        return;
+      }
+
       const normalizedSidebarImpressions = normalizeSidebarImpressions(
         data.sidebarImpressions
       );
@@ -530,6 +540,7 @@ export default function CanvasClient({
         console.log(`[CanvasClient] Skipping theme apply (not a new map)`);
       }
 
+      hydratedMapIdRef.current = data.id;
       setHydrated(true); // ✅ only now render FlowNodesProvider
     }
   }, [data, mapId]); // Added mapId dependency to ensure re-hydration on map change
@@ -614,6 +625,7 @@ export default function CanvasClient({
   useEffect(() => {
     return () => {
       // Clear the store when leaving this map to prevent data leakage
+      hydratedMapIdRef.current = null;
       useWorkingStore.getState().setState({
         mapId: "",
         nodes: [],

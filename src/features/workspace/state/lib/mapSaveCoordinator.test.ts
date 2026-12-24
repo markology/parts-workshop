@@ -6,7 +6,6 @@ import {
   applySavedMapToStore,
   captureWorkingSnapshot,
   enqueueMapSave,
-  noteWorkingMapState,
   rememberLoadedMap,
   resetMapSaveCoordinatorForTests,
   saveLeavingMap,
@@ -78,30 +77,77 @@ describe("saving a map when leaving it", () => {
     const moved = [{ ...part("part-1", "Critic"), position: { x: 40, y: 80 } }];
     publishLiveCanvas(MAP_A, moved, []);
 
+    const snapshot = captureWorkingSnapshot(MAP_A);
+    expect(snapshot.nodes[0]?.position).toEqual({ x: 40, y: 80 });
+
     await saveLeavingMap(MAP_A);
 
     expect(saved).toHaveLength(1);
     expect(saved[0]?.mapId).toBe(MAP_A);
     expect(saved[0]?.nodeIds).toEqual(["part-1"]);
-    const snapshot = captureWorkingSnapshot(MAP_A);
-    expect(snapshot.nodes[0]?.position).toEqual({ x: 40, y: 80 });
   });
 
-  it("still saves if the store was already cleared when leave runs", async () => {
+  it("does not save a previous visit after bank links were stamped", async () => {
+    setMapSaveImplForTests(async (mapId, snapshot) => {
+      const nodes = snapshot.nodes.map((node) => ({
+        ...node,
+        partId: "bank-1",
+        data: { ...(node.data as object), partId: "bank-1" },
+      }));
+      saved.push({
+        mapId,
+        nodeIds: nodes.map((node) => node.id),
+        names: nodes.map((node) =>
+          String((node.data as { name?: string } | undefined)?.name ?? "")
+        ),
+      });
+      return { id: mapId, ...snapshot, nodes };
+    });
+
     hydrate(MAP_A, [part("part-1", "Critic")]);
     publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
-    noteWorkingMapState(MAP_A);
+    await saveLeavingMap(MAP_A);
+
     useWorkingStore.getState().setState({
       mapId: "",
       nodes: [],
       edges: [],
       hydrated: false,
     });
-
     await saveLeavingMap(MAP_A);
 
     expect(saved).toHaveLength(1);
-    expect(saved[0]?.nodeIds).toEqual(["part-1", "part-2"]);
+  });
+
+  it("does not save a previous visit after the earlier leave save failed", async () => {
+    setMapSaveImplForTests(async () => {
+      throw new Error("save failed");
+    });
+
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    await saveLeavingMap(MAP_A);
+
+    setMapSaveImplForTests(async (mapId, snapshot) => {
+      saved.push({
+        mapId,
+        nodeIds: snapshot.nodes.map((node) => node.id),
+        names: snapshot.nodes.map((node) =>
+          String((node.data as { name?: string } | undefined)?.name ?? "")
+        ),
+      });
+      return { id: mapId, ...snapshot };
+    });
+
+    useWorkingStore.getState().setState({
+      mapId: "",
+      nodes: [],
+      edges: [],
+      hydrated: false,
+    });
+    await saveLeavingMap(MAP_A);
+
+    expect(saved).toHaveLength(0);
   });
 
   it("sends no save when leaving a map that was opened and not edited", async () => {
@@ -277,5 +323,62 @@ describe("saving a map when leaving it", () => {
     expect(autoSave).not.toContain("nodes: saved.nodes");
     expect(loadMap).toContain("waitForMapSave");
     expect(flow).toContain("publishLiveCanvas");
+    expect(canvasClient).toContain("hydratedMapIdRef.current === data.id");
+  });
+
+  it("does not save again after a return visit reloads bank links", async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    setMapSaveImplForTests(async (mapId, snapshot) => {
+      await gate;
+      const nodes = snapshot.nodes.map((node) => ({
+        ...node,
+        partId: "bank-1",
+        data: { ...(node.data as object), partId: "bank-1" },
+      }));
+      saved.push({
+        mapId,
+        nodeIds: nodes.map((node) => node.id),
+        names: nodes.map((node) =>
+          String((node.data as { name?: string } | undefined)?.name ?? "")
+        ),
+      });
+      return { id: mapId, ...snapshot, nodes };
+    });
+
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    const leaving = saveLeavingMap(MAP_A);
+
+    useWorkingStore.getState().setState({
+      mapId: "",
+      nodes: [],
+      edges: [],
+      hydrated: false,
+    });
+
+    release?.();
+    await leaving;
+
+    const reloaded = [
+      { ...part("part-1", "Critic", { partId: "bank-1" }), partId: "bank-1" },
+      { ...part("part-2", "New", { partId: "bank-1" }), partId: "bank-1" },
+    ] as WorkshopNode[];
+    useWorkingStore.getState().setState({
+      mapId: MAP_A,
+      nodes: reloaded,
+      edges: [],
+      sidebarImpressions: createEmptyImpressionGroups(),
+      journalEntries: [],
+      hydrated: true,
+    });
+    rememberLoadedMap(MAP_A);
+    publishLiveCanvas(MAP_A, reloaded, []);
+
+    await saveLeavingMap(MAP_A);
+
+    expect(saved).toHaveLength(1);
   });
 });

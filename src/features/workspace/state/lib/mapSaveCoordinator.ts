@@ -7,7 +7,7 @@ import { stampBankPartIdOnNode } from "@/lib/partsBank/canonical";
 import { bankPartIdFromNode } from "@/lib/partsBank/payload";
 import type { WorkshopNode } from "@/features/workspace/types/Nodes";
 import { useWorkingStore } from "../stores/useWorkingStore";
-import { readLiveCanvas } from "./liveCanvas";
+import { clearLiveCanvas, readLiveCanvas } from "./liveCanvas";
 
 export type WorkingMapSnapshot = {
   mapId: string;
@@ -26,7 +26,6 @@ type SaveImpl = (
 ) => Promise<CanvasSnapshot & { id: string }>;
 
 const lastSavedFingerprint = new Map<string, string>();
-const lastWorkingSnapshot = new Map<string, WorkingMapSnapshot>();
 const saveChains = new Map<string, Promise<unknown>>();
 
 let saveImpl: SaveImpl = (mapId, snapshot) => saveCanvasMap(mapId, snapshot);
@@ -37,7 +36,6 @@ export function setMapSaveImplForTests(impl: SaveImpl): void {
 
 export function resetMapSaveCoordinatorForTests(): void {
   lastSavedFingerprint.clear();
-  lastWorkingSnapshot.clear();
   saveChains.clear();
   saveImpl = (mapId, snapshot) => saveCanvasMap(mapId, snapshot);
 }
@@ -106,33 +104,11 @@ export function canSaveWorkingSnapshot(snapshot: WorkingMapSnapshot): boolean {
   return Boolean(snapshot.mapId) && snapshot.hydrated;
 }
 
-export function noteWorkingMapState(
-  mapId: string,
-  activeTheme?: string
-): void {
-  const snapshot = captureWorkingSnapshot(mapId, activeTheme);
-  if (!canSaveWorkingSnapshot(snapshot)) return;
-  lastWorkingSnapshot.set(mapId, snapshot);
-}
-
 export function rememberLoadedMap(mapId: string, activeTheme?: string): void {
   if (!mapId) return;
   const snapshot = captureWorkingSnapshot(mapId, activeTheme);
   if (!snapshot.hydrated) return;
-  lastWorkingSnapshot.set(mapId, snapshot);
   lastSavedFingerprint.set(mapId, fingerprintMapSnapshot(snapshot));
-}
-
-function snapshotForLeave(
-  mapId: string,
-  activeTheme?: string
-): WorkingMapSnapshot | null {
-  const current = captureWorkingSnapshot(mapId, activeTheme);
-  if (canSaveWorkingSnapshot(current)) {
-    lastWorkingSnapshot.set(mapId, current);
-    return current;
-  }
-  return lastWorkingSnapshot.get(mapId) ?? null;
 }
 
 export function isWorkingMapDirty(
@@ -285,8 +261,9 @@ export async function saveLeavingMap(
   activeTheme?: string
 ): Promise<void> {
   if (!mapId) return;
-  const snapshot = snapshotForLeave(mapId, activeTheme);
-  if (!snapshot || !canSaveWorkingSnapshot(snapshot)) return;
+  const snapshot = captureWorkingSnapshot(mapId, activeTheme);
+  clearLiveCanvas(mapId);
+  if (!canSaveWorkingSnapshot(snapshot)) return;
   const previous = lastSavedFingerprint.get(mapId);
   if (
     previous !== undefined &&
