@@ -40,6 +40,10 @@ const OTHER_EMAIL = "journal-other@test.parts";
 const MARKER_TITLE = "JOURNAL_MARKER_TITLE_ZX9Q";
 const MARKER_TEXT = "JOURNAL_MARKER_TEXT_ZX9Q_NEVER_PLAINTEXT";
 const MARKER_SPEAKER = "JOURNAL_MARKER_SPEAKER_ZX9Q";
+const THREAD_PART_ID = "part-young-exile";
+const THREAD_MARKER_SELF = "THREAD_MARKER_SELF_ZX9Q";
+const THREAD_MARKER_PART = "THREAD_MARKER_PART_ZX9Q";
+const THREAD_MARKER_SELF2 = "THREAD_MARKER_SELF2_ZX9Q";
 
 let ownerId: string;
 let otherId: string;
@@ -57,6 +61,56 @@ function samplePayload(): JournalPayload {
     contentHtml: null,
     speakers: ["self", MARKER_SPEAKER],
   });
+}
+
+/** Exact JSON shape TextThreadEditor writes: id, speakerId, text, timestamp. */
+function sampleThreadMessages() {
+  return [
+    {
+      id: "msg-1",
+      speakerId: "self",
+      text: THREAD_MARKER_SELF,
+      timestamp: "2026-12-24T07:00:00.000Z",
+    },
+    {
+      id: "msg-2",
+      speakerId: THREAD_PART_ID,
+      text: THREAD_MARKER_PART,
+      timestamp: "2026-12-24T07:00:01.000Z",
+    },
+    {
+      id: "msg-3",
+      speakerId: "self",
+      text: THREAD_MARKER_SELF2,
+      timestamp: "2026-12-24T07:00:02.000Z",
+    },
+  ];
+}
+
+function sampleThreadPayload(): JournalPayload {
+  const messages = sampleThreadMessages();
+  return toJournalPayload({
+    title: null,
+    content: null,
+    // The editor hands the drawer a JSON string; toJournalPayload parses it.
+    contentJson: JSON.stringify(messages),
+    contentText: messages.map((message) => message.text).join(" "),
+    contentHtml: null,
+    speakers: ["self"],
+  });
+}
+
+function threadMessagesFromPayload(payload: JournalPayload) {
+  const parsed =
+    typeof payload.contentJson === "string"
+      ? JSON.parse(payload.contentJson)
+      : payload.contentJson;
+  return parsed as Array<{
+    id: string;
+    speakerId: string;
+    text: string;
+    timestamp: string;
+  }>;
 }
 
 async function wipeUsers() {
@@ -121,6 +175,31 @@ describe("journal payload crypto", () => {
     expect(payloadsEqual(payload, decrypted)).toBe(true);
     expect(encrypted.ciphertext).not.toContain(MARKER_TEXT);
     expect(encrypted.ciphertext).not.toContain(MARKER_TITLE);
+  });
+
+  it("round-trips a realistic multi-speaker text thread payload", async () => {
+    const dek = await generateJournalDek(true);
+    const payload = sampleThreadPayload();
+    const encrypted = await encryptPayload(payload, dek);
+    const decrypted = toJournalPayload(
+      await decryptPayload<JournalPayload>(encrypted, dek)
+    );
+    expect(payloadsEqual(payload, decrypted)).toBe(true);
+
+    const messages = threadMessagesFromPayload(decrypted);
+    expect(messages.map((message) => message.speakerId)).toEqual([
+      "self",
+      THREAD_PART_ID,
+      "self",
+    ]);
+    expect(messages.map((message) => message.text)).toEqual([
+      THREAD_MARKER_SELF,
+      THREAD_MARKER_PART,
+      THREAD_MARKER_SELF2,
+    ]);
+    expect(encrypted.ciphertext).not.toContain(THREAD_MARKER_SELF);
+    expect(encrypted.ciphertext).not.toContain(THREAD_MARKER_PART);
+    expect(encrypted.ciphertext).not.toContain(THREAD_PART_ID);
   });
 
   it("wraps and unwraps the journal DEK with the master key", async () => {
@@ -224,6 +303,66 @@ describe("legacy journal conversion", () => {
       dek
     );
     expect(decrypted.contentText).toBe(MARKER_TEXT);
+  });
+
+  it("converts a legacy multi-speaker text thread and keeps speakers intact", async () => {
+    const { dek } = await ownerJournalDek();
+    const messages = sampleThreadMessages();
+    const row = await db.journalEntry.create({
+      data: {
+        userId: ownerId,
+        title: null,
+        contentJson: messages,
+        contentText: messages.map((message) => message.text).join(" "),
+        speakers: ["self"],
+        journalType: "textThread",
+        nodeId: "node-thread-legacy",
+      },
+    });
+    const record = toEncryptedJournalRecord(row, ownerId);
+    const sealed = await sealLegacyJournalPayload(record.legacyPlaintext!, dek);
+    expect(sealed).toBeTruthy();
+
+    const converted = await convertLegacyJournal(db, ownerId, row.id, {
+      ...sealed!.encrypted,
+      expectedUpdatedAt: row.updatedAt.toISOString(),
+    });
+    expect(converted.ciphertext).toBeTruthy();
+    expect(converted.legacyPlaintext).toBeUndefined();
+
+    const stored = await db.journalEntry.findUnique({ where: { id: row.id } });
+    expect(stored?.title).toBeNull();
+    expect(stored?.contentJson).toBeNull();
+    expect(stored?.contentText).toBeNull();
+    expect(stored?.speakers).toEqual([]);
+    expect(stored?.journalType).toBe("textThread");
+    expect(JSON.stringify(stored)).not.toContain(THREAD_MARKER_SELF);
+    expect(JSON.stringify(stored)).not.toContain(THREAD_MARKER_PART);
+    expect(JSON.stringify(stored)).not.toContain(THREAD_PART_ID);
+
+    const decrypted = toJournalPayload(
+      await decryptPayload<JournalPayload>(
+        {
+          ciphertext: stored!.ciphertext!,
+          iv: stored!.iv!,
+          keyVersion: stored!.keyVersion ?? 1,
+          schemaVersion: 1,
+        },
+        dek
+      )
+    );
+    const restored = threadMessagesFromPayload(decrypted);
+    expect(restored.map((message) => message.speakerId)).toEqual([
+      "self",
+      THREAD_PART_ID,
+      "self",
+    ]);
+    expect(restored.map((message) => message.text)).toEqual([
+      THREAD_MARKER_SELF,
+      THREAD_MARKER_PART,
+      THREAD_MARKER_SELF2,
+    ]);
+    expect(decrypted.speakers).toEqual(["self"]);
   });
 
   it("leaves the entry untouched when the round trip fails", async () => {
