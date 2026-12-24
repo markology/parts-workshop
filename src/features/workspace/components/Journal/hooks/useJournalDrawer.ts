@@ -16,6 +16,7 @@ import {
 import { ImpressionType } from "@/features/workspace/types/Impressions";
 import { ImpressionList } from "../../../constants/Impressions";
 import { getJournalModeFromType } from "@/features/workspace/utils/journalType";
+import { deleteJournalEntry as deleteEncryptedJournalEntry } from "@/lib/journal/client";
 
 interface UseJournalDrawerProps {
   targetNodeProp?: WorkshopNode | null;
@@ -490,72 +491,65 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     setIsDeletingEntry(true);
 
     try {
-      const url = nodeId
-        ? `/api/journal/node/${nodeId}?entryId=${entryId}`
-        : `/api/journal/global?entryId=${entryId}`;
-
-      const response = await fetch(url, {
-        method: "DELETE",
+      await deleteEncryptedJournalEntry({
+        entryId,
+        nodeId: nodeId ?? null,
       });
 
-      if (response.ok || response.status === 204) {
-        // Invalidate the journal entries query to refresh the list
-        await queryClient.invalidateQueries({ queryKey: ["journal", "all"] });
-        if (nodeId) {
-          await queryClient.invalidateQueries({
-            queryKey: ["journal", "node", nodeId],
+      // Invalidate the journal entries query to refresh the list
+      await queryClient.invalidateQueries({ queryKey: ["journal", "all"] });
+      if (nodeId) {
+        await queryClient.invalidateQueries({
+          queryKey: ["journal", "node", nodeId],
+        });
+      }
+
+      // If we deleted the active entry, wait for refetch then load the most recent remaining entry or clear
+      if (entryId === activeEntryId) {
+        // Refetch and wait for the data to update
+        await queryClient.refetchQueries({ queryKey: ["journal", "all"] });
+
+        // Get the updated entries from cache
+        const updatedEntries =
+          queryClient.getQueryData<JournalEntry[]>(["journal", "all"]) ?? [];
+        const remainingEntries = updatedEntries.filter((e) =>
+          nodeId ? e.nodeId === nodeId || (!e.nodeId && !nodeId) : !e.nodeId
+        );
+
+        if (remainingEntries.length > 0) {
+          const latestEntry = remainingEntries[0];
+          const contentJson = latestEntry.contentJson
+            ? typeof latestEntry.contentJson === "string"
+              ? latestEntry.contentJson
+              : JSON.stringify(latestEntry.contentJson)
+            : null;
+          const detectedMode = getJournalModeFromType(
+            latestEntry.journalType,
+            {
+              isImpression: isImpressionJournal,
+            }
+          );
+          setJournalMode(detectedMode);
+          loadEntry({
+            entryId: latestEntry.id,
+            contentJson: contentJson,
+            contentText: latestEntry.contentText || "",
+            speakers: Array.isArray(latestEntry.speakers)
+              ? latestEntry.speakers
+              : [],
+          });
+        } else {
+          // No entries left, show mode selection
+          setJournalMode(null);
+          setShowJournalModeSelection(true);
+          // For impressions, default to only "self" in speakers
+          loadEntry({
+            entryId: null,
+            contentJson: null,
+            contentText: "",
+            speakers: ["self"],
           });
         }
-
-        // If we deleted the active entry, wait for refetch then load the most recent remaining entry or clear
-        if (entryId === activeEntryId) {
-          // Refetch and wait for the data to update
-          await queryClient.refetchQueries({ queryKey: ["journal", "all"] });
-
-          // Get the updated entries from cache
-          const updatedEntries =
-            queryClient.getQueryData<JournalEntry[]>(["journal", "all"]) ?? [];
-          const remainingEntries = updatedEntries.filter((e) =>
-            nodeId ? e.nodeId === nodeId || (!e.nodeId && !nodeId) : !e.nodeId
-          );
-
-          if (remainingEntries.length > 0) {
-            const latestEntry = remainingEntries[0];
-            const contentJson = latestEntry.contentJson
-              ? typeof latestEntry.contentJson === "string"
-                ? latestEntry.contentJson
-                : JSON.stringify(latestEntry.contentJson)
-              : null;
-            const detectedMode = getJournalModeFromType(
-              latestEntry.journalType,
-              {
-                isImpression: isImpressionJournal,
-              }
-            );
-            setJournalMode(detectedMode);
-            loadEntry({
-              entryId: latestEntry.id,
-              contentJson: contentJson,
-              contentText: latestEntry.contentText || "",
-              speakers: Array.isArray(latestEntry.speakers)
-                ? latestEntry.speakers
-                : [],
-            });
-          } else {
-            // No entries left, show mode selection
-            setJournalMode(null);
-            setShowJournalModeSelection(true);
-            // For impressions, default to only "self" in speakers
-            loadEntry({
-              entryId: null,
-              contentJson: null,
-              contentText: "",
-              speakers: ["self"],
-            });
-          }
-        }
-      } else {
-        alert("Failed to delete journal entry. Please try again.");
       }
     } catch (error) {
       console.error("Failed to delete journal entry:", error);

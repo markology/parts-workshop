@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { saveJournalEntry } from "@/lib/journal/client";
 
 type SaveJournalInput =
   | { type: "global"; content: string }
@@ -10,32 +11,30 @@ export const useSaveJournalMutation = () => {
   return useMutation({
     mutationFn: async (input: SaveJournalInput) => {
       if (input.type === "global") {
-        const res = await fetch("/api/journal/global", {
-          method: "POST",
-          body: JSON.stringify({ content: input.content }),
-          headers: { "Content-Type": "application/json" },
+        return saveJournalEntry({
+          content: input.content,
+          contentJson: input.content,
+          contentText: input.content,
+          createNewVersion: true,
         });
-        return res.json(); // returns the new journal entry
-      } else {
-        const res = await fetch(`/api/journal/node/${input.nodeId}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content: input.content }),
-        });
-        if (!res.ok) throw new Error("Failed to save node journal");
-        return res.json();
       }
+      return saveJournalEntry({
+        nodeId: input.nodeId,
+        content: input.content,
+        contentJson: input.content,
+        contentText: input.content,
+        createNewVersion: true,
+      });
     },
     onSuccess: (_data, variables) => {
       if (variables.type === "global") {
-        queryClient.setQueryData(["journal", "global"], _data); // ✅ update cache immediately
+        queryClient.setQueryData(["journal", "global"], _data);
       } else {
-        queryClient.setQueryData(["journal", "node", variables.nodeId], _data); // ✅ update cache immediately
+        queryClient.setQueryData(["journal", "node", variables.nodeId], _data);
       }
     },
     onError: (err) => {
       console.error("Failed to save journal:", err);
-      // Optionally show a toast/snackbar or error UI
     },
   });
 };

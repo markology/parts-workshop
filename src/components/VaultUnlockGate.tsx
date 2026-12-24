@@ -94,7 +94,7 @@ export default function VaultUnlockGate({ children }: Props) {
                 Unlock your vault
               </h1>
               <p className="text-sm text-slate-500 dark:text-slate-400">
-                Enter your Zero-Knowledge passphrase to decrypt your maps.
+                Enter your Zero-Knowledge passphrase to decrypt your maps and journals.
               </p>
             </div>
           </div>

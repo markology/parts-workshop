@@ -31,6 +31,7 @@ export {
   generateMasterKey,
   generateMapDek,
   generatePartsBankDek,
+  generateJournalDek,
   importMasterKeyRaw,
   importMasterKeyFromBase64,
   exportMasterKeyToBase64,
@@ -39,6 +40,8 @@ export {
   unwrapMapDek,
   wrapPartsBankDek,
   unwrapPartsBankDek,
+  wrapJournalDek,
+  unwrapJournalDek,
 } from "./keys";
 
 export {
@@ -75,6 +78,8 @@ export {
   getMapDek,
   setPartsBankDek,
   getPartsBankDek,
+  setJournalDek,
+  getJournalDek,
   clearKeys,
   getHeldMapDekCount,
 } from "./keyHolder";

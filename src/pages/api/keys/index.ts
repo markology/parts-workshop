@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import {
   getOrInitKeyBundle,
   KeyServiceError,
+  storeWrappedJournalKey,
   storeWrappedPartsBankKey,
 } from "@/lib/crypto/keyService";
 
@@ -33,11 +34,32 @@ export default async function handler(
         typeof req.body?.wrappedPartsBankKey === "string"
           ? req.body.wrappedPartsBankKey
           : "";
-      const bundle = await storeWrappedPartsBankKey(
-        prisma,
-        session.user.id,
-        wrappedPartsBankKey
-      );
+      const wrappedJournalKey =
+        typeof req.body?.wrappedJournalKey === "string"
+          ? req.body.wrappedJournalKey
+          : "";
+
+      if (!wrappedPartsBankKey && !wrappedJournalKey) {
+        return res.status(400).json({
+          error: "wrappedPartsBankKey or wrappedJournalKey is required",
+        });
+      }
+
+      let bundle = await getOrInitKeyBundle(prisma, session.user.id);
+      if (wrappedPartsBankKey) {
+        bundle = await storeWrappedPartsBankKey(
+          prisma,
+          session.user.id,
+          wrappedPartsBankKey
+        );
+      }
+      if (wrappedJournalKey) {
+        bundle = await storeWrappedJournalKey(
+          prisma,
+          session.user.id,
+          wrappedJournalKey
+        );
+      }
       return res.status(200).json(bundle);
     }
 

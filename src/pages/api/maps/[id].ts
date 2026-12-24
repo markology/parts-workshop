@@ -10,6 +10,7 @@ import {
 } from "@/lib/canvasAdapter/server";
 import type { EncryptedCanvasWrite } from "@/lib/canvasAdapter/types";
 import { DalAuthorizationError, DalNotFoundError } from "@/lib/dal/errors";
+import { listEncryptedJournals } from "@/lib/journal/server";
 
 export const config = {
   api: {
@@ -67,16 +68,14 @@ export default async function handler(
     try {
       const encrypted = await loadEncryptedCanvas(prisma, userId, id);
 
-      const journalEntries = await prisma.journalEntry.findMany({
-        where: {
-          userId,
-          nodeId: null,
-        },
+      const journals = await listEncryptedJournals(prisma, userId, {
+        nodeId: null,
       });
 
       return res.status(200).json({
         ...encrypted,
-        journalEntries,
+        journalEntries: journals.entries,
+        wrappedJournalKey: journals.wrappedJournalKey,
       });
     } catch (error) {
       if (error instanceof DalAuthorizationError) {

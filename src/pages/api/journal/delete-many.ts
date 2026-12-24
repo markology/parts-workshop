@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/authOptions";
+import { deleteEncryptedJournals } from "@/lib/journal/server";
 
 export default async function handler(
   req: NextApiRequest,
@@ -23,16 +24,11 @@ export default async function handler(
   }
 
   try {
-    const result = await prisma.journalEntry.deleteMany({
-      where: {
-        id: { in: ids },
-        userId: session.user.id, // protect against cross-user deletion
-      },
+    const deleted = await deleteEncryptedJournals(prisma, session.user.id, {
+      ids,
     });
-
-    return res.status(200).json({ deleted: result.count });
-  } catch (error) {
-    console.error("Failed to delete journal entries:", error);
+    return res.status(200).json({ deleted });
+  } catch {
     return res.status(500).json({ error: "Internal server error" });
   }
 }

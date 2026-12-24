@@ -94,6 +94,7 @@ model UserKey {
   wrappedMasterKey   String
   kmsWrappedMasterKey String?
   wrappedPartsBankKey String?
+  wrappedJournalKey  String?
   recoveryKeyHash    String?
   keyVersion         Int      @default(1)
   createdAt          DateTime @default(now())

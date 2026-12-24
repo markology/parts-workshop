@@ -1,8 +1,16 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/authOptions";
 import { prisma } from "@/lib/prisma";
-import { normalizeJournalType } from "@/features/workspace/utils/journalType";
 import type { NextApiRequest, NextApiResponse } from "next";
+import {
+  createEncryptedJournal,
+  deleteEncryptedJournal,
+  deleteEncryptedJournals,
+  JournalPayloadError,
+  listEncryptedJournals,
+  updateEncryptedJournal,
+} from "@/lib/journal/server";
+import { DalAuthorizationError, DalNotFoundError } from "@/lib/dal/errors";
 
 export default async function handler(
   req: NextApiRequest,
@@ -13,150 +21,71 @@ export default async function handler(
 
   const userId = session.user.id;
 
-  if (req.method === "GET") {
-    const includeHistory =
-      req.query.history === "true" || req.query.history === "1";
-    const entries = await prisma.journalEntry.findMany({
-      where: { userId, nodeId: null },
-      orderBy: {
-        updatedAt: "desc",
-      },
-    });
+  try {
+    if (req.method === "GET") {
+      const includeHistory =
+        req.query.history === "true" || req.query.history === "1";
+      const list = await listEncryptedJournals(prisma, userId, { nodeId: null });
 
-    if (includeHistory) {
-      return res.json({
-        entries,
-      });
-    }
+      if (includeHistory) {
+        return res.json(list);
+      }
 
-    if (entries.length === 0) {
-      const shouldCreate =
-        req.query.createIfMissing !== "false" &&
-        req.query.createIfMissing !== "0";
-
-      if (!shouldCreate) {
+      if (list.entries.length === 0) {
         return res.status(404).json({ error: "No journal entries found" });
       }
 
-      const entry = await prisma.journalEntry.create({
-        data: {
+      return res.json({
+        ...list.entries[0],
+        wrappedJournalKey: list.wrappedJournalKey,
+      });
+    }
+
+    if (req.method === "POST") {
+      const { entryId, createNewVersion } = req.body ?? {};
+      const shouldCreateNew = createNewVersion || !entryId;
+
+      if (!shouldCreateNew) {
+        const entry = await updateEncryptedJournal(
+          prisma,
           userId,
-          contentJson: undefined,
-          contentText: "",
-          journalType: "normal", // Default to normal journal type
-        },
-      });
-
-      return res.json(entry);
-    }
-
-    return res.json(entries[0]);
-  }
-
-  if (req.method === "POST") {
-    // Accept contentJson (required) and contentText (optional, computed if missing)
-    const { contentJson, contentText, title, entryId, createNewVersion, journalType, speakers } = req.body ?? {};
-
-    if (typeof contentJson !== "string") {
-      return res.status(400).json({ error: "contentJson is required (string)" });
-    }
-
-    // Parse contentJson to validate it's valid JSON and extract text if contentText not provided
-    let parsedJson: any;
-    try {
-      parsedJson = JSON.parse(contentJson);
-    } catch (error) {
-      return res.status(400).json({ error: "contentJson must be valid JSON string" });
-    }
-
-    // Use provided contentText or extract from JSON (fallback)
-    let finalContentText = contentText;
-    if (!finalContentText && parsedJson?.root?.children) {
-      // Basic text extraction from Lexical JSON structure
-      // This is a fallback; ideally contentText should be provided by client
-      const extractTextFromNodes = (nodes: any[]): string => {
-        let text = "";
-        for (const node of nodes) {
-          if (node.type === "text") {
-            text += node.text || "";
-          } else if (node.children) {
-            text += extractTextFromNodes(node.children);
-          }
-        }
-        return text;
-      };
-      finalContentText = extractTextFromNodes(parsedJson.root.children);
-    }
-
-    // Validate journalType if provided
-    const validJournalType = normalizeJournalType(journalType);
-
-    const shouldCreateNew = createNewVersion || !entryId;
-
-    if (!shouldCreateNew) {
-      const existing = await prisma.journalEntry.findUnique({
-        where: { id: entryId },
-      });
-
-      if (!existing || existing.userId !== userId || existing.nodeId !== null) {
-        return res.status(404).json({ error: "Journal entry not found" });
+          entryId,
+          req.body,
+          { nodeId: null }
+        );
+        return res.json(entry);
       }
 
-      const entry = await prisma.journalEntry.update({
-        where: { id: entryId },
-        data: {
-          contentJson: parsedJson,
-          contentText: finalContentText || "",
-          title: typeof title === "string" ? title : undefined,
-          journalType: validJournalType,
-          speakers: Array.isArray(speakers) ? speakers : undefined,
-        },
+      const entry = await createEncryptedJournal(prisma, userId, req.body, {
+        nodeId: null,
       });
-
       return res.json(entry);
     }
 
-    const entry = await prisma.journalEntry.create({
-      data: {
-        userId,
-        contentJson: parsedJson,
-        contentText: finalContentText || "",
-        nodeId: null,
-        title: typeof title === "string" ? title : null,
-        journalType: validJournalType,
-        speakers: Array.isArray(speakers) ? speakers : [],
-      },
-    });
+    if (req.method === "DELETE") {
+      const entryId =
+        (req.query.entryId as string | undefined) ?? req.body?.entryId;
 
-    return res.json(entry);
-  }
+      if (!entryId) {
+        await deleteEncryptedJournals(prisma, userId, { nodeId: null });
+        return res.status(204).end();
+      }
 
-  if (req.method === "DELETE") {
-    const entryId =
-      (req.query.entryId as string | undefined) ?? req.body?.entryId;
-
-    if (!entryId) {
-      await prisma.journalEntry.deleteMany({
-        where: { userId, nodeId: null },
-      });
-
+      await deleteEncryptedJournal(prisma, userId, entryId, { nodeId: null });
       return res.status(204).end();
     }
 
-    const existing = await prisma.journalEntry.findUnique({
-      where: { id: entryId },
-    });
-
-    if (!existing || existing.userId !== userId || existing.nodeId !== null) {
+    return res.status(405).end();
+  } catch (error) {
+    if (error instanceof JournalPayloadError) {
+      return res.status(400).json({ error: error.message });
+    }
+    if (
+      error instanceof DalAuthorizationError ||
+      error instanceof DalNotFoundError
+    ) {
       return res.status(404).json({ error: "Journal entry not found" });
     }
-
-    await prisma.journalEntry.delete({
-      where: { id: entryId },
-    });
-
-    return res.status(204).end();
+    return res.status(500).json({ error: "Journal request failed" });
   }
-
-  res.status(405).end();
 }

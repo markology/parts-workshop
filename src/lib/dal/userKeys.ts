@@ -6,6 +6,7 @@ export type UserKeyCreateInput = {
   wrappedMasterKey: string;
   kmsWrappedMasterKey?: string | null;
   wrappedPartsBankKey?: string | null;
+  wrappedJournalKey?: string | null;
   recoveryKeyHash?: string | null;
   keyVersion?: number;
 };
@@ -14,6 +15,7 @@ export type UserKeyUpdateInput = {
   wrappedMasterKey?: string;
   kmsWrappedMasterKey?: string | null;
   wrappedPartsBankKey?: string | null;
+  wrappedJournalKey?: string | null;
   recoveryKeyHash?: string | null;
   keyVersion?: number;
 };
@@ -40,6 +42,7 @@ export async function upsertUserKey(
     wrappedMasterKey: data.wrappedMasterKey,
     kmsWrappedMasterKey: data.kmsWrappedMasterKey ?? null,
     wrappedPartsBankKey: data.wrappedPartsBankKey ?? null,
+    wrappedJournalKey: data.wrappedJournalKey ?? null,
     recoveryKeyHash: data.recoveryKeyHash ?? null,
     keyVersion: data.keyVersion ?? 1,
   };
@@ -54,6 +57,9 @@ export async function upsertUserKey(
       keyVersion: payload.keyVersion,
       ...(data.wrappedPartsBankKey !== undefined
         ? { wrappedPartsBankKey: data.wrappedPartsBankKey }
+        : {}),
+      ...(data.wrappedJournalKey !== undefined
+        ? { wrappedJournalKey: data.wrappedJournalKey }
         : {}),
     },
   });
@@ -89,6 +95,38 @@ export async function setWrappedPartsBankKeyIfAbsent(
     throw new DalNotFoundError("UserKey not found");
   }
   void updated;
+  return record;
+}
+
+/**
+ * Store the AES-KW wrapped journal DEK. First writer wins so two tabs
+ * cannot replace a key that already encrypts journal rows.
+ */
+export async function setWrappedJournalKeyIfAbsent(
+  db: PrismaClient,
+  actorUserId: string,
+  userId: string,
+  wrappedJournalKey: string
+): Promise<UserKey> {
+  assertOwner(actorUserId, userId, "Cannot write another user's key material");
+
+  const existing = await db.userKey.findUnique({ where: { userId } });
+  if (!existing) {
+    throw new DalNotFoundError("UserKey not found");
+  }
+  if (existing.wrappedJournalKey) {
+    return existing;
+  }
+
+  await db.userKey.updateMany({
+    where: { userId, wrappedJournalKey: null },
+    data: { wrappedJournalKey },
+  });
+
+  const record = await db.userKey.findUnique({ where: { userId } });
+  if (!record) {
+    throw new DalNotFoundError("UserKey not found");
+  }
   return record;
 }
 

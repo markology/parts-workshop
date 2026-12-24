@@ -399,7 +399,7 @@ const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
             Privacy &amp; Encryption
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            How your maps and journals are protected at rest.
+            How your maps, parts, and journals are protected at rest.
           </p>
         </div>
       </div>
@@ -438,7 +438,7 @@ const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
                   {isZk
                     ? "Only you can unlock your data. Parts Studio holds ciphertext and wrapped keys — never your passphrase or recovery key."
-                    : "Maps are encrypted with keys protected by our key service. Seamless by default — no extra unlock step."}
+                    : "Maps, parts, and journals are encrypted with keys protected by our key service. Seamless by default — no extra unlock step."}
                 </p>
               </div>
             </div>
@@ -458,13 +458,13 @@ const PrivacyEncryptionSection = ({ hasPassword }: Props) => {
       {!keysUnavailable && !isZk && step === "idle" && (
         <div className="mt-6 space-y-4">
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            Your maps are already encrypted in Standard mode. Opt in to
+            Your maps, parts, and journals are already encrypted in Standard mode. Opt in to
             Zero-Knowledge Vault when you want encryption keys that even Parts
             Studio cannot unwrap. You&apos;ll set a vault passphrase and receive
             a one-time Recovery Key. After that, you&apos;ll enter your vault
             passphrase whenever you reload the page or open a new tab. If you
             lose both your passphrase and Recovery Key, nobody can recover your
-            maps.
+            encrypted data.
           </p>
           <button
             type="button"

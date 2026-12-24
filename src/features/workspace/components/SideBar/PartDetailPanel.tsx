@@ -4,6 +4,10 @@ import React, { useState, useMemo, useEffect, useRef, memo } from "react";
 import Image from "next/image";
 import { useThemeContext } from "@/state/context/ThemeContext";
 import { useTheme } from "@/features/workspace/hooks/useTheme";
+import {
+  deleteJournalEntry as deleteEncryptedJournalEntry,
+  listNodeJournalHistory,
+} from "@/lib/journal/client";
 
 // Helper to safely create CustomEvent
 const createCustomEvent = (type: string, detail: any): Event | null => {
@@ -436,30 +440,18 @@ const PartDetailPanel = () => {
 
     setIsLoadingJournal(true);
     try {
-      // Fetch all journal entries with history
-      const response = await fetch(
-        `/api/journal/node/${selectedPartId}?history=true`
-      );
-      if (response.ok) {
-        const data = await response.json();
-        // Handle both single entry and entries array response formats
-        const entries = data.entries || (data.id ? [data] : []);
-        // Filter out empty entries - check contentText or contentJson
-        const validEntries = entries.filter((entry: any) => {
-          const contentText = getEntryContentText(entry);
-          const contentJson = getEntryContentJson(entry);
-          return (
-            entry &&
-            (contentText.trim().length > 0 ||
-              (contentJson && Array.isArray(contentJson)) ||
-              (contentJson && contentJson.root))
-          );
-        });
-        setJournalEntries(validEntries);
-      } else if (response.status === 404) {
-        // No journal entries exist yet
-        setJournalEntries([]);
-      }
+      const entries = await listNodeJournalHistory(selectedPartId);
+      const validEntries = entries.filter((entry: any) => {
+        const contentText = getEntryContentText(entry);
+        const contentJson = getEntryContentJson(entry);
+        return (
+          entry &&
+          (contentText.trim().length > 0 ||
+            (contentJson && Array.isArray(contentJson)) ||
+            (contentJson && contentJson.root))
+        );
+      });
+      setJournalEntries(validEntries);
     } catch (error) {
       console.error("Failed to load journal entries:", error);
       setJournalEntries([]);
@@ -477,19 +469,11 @@ const PartDetailPanel = () => {
     if (!confirmed) return;
 
     try {
-      const response = await fetch(
-        `/api/journal/node/${selectedPartId}?entryId=${entryId}`,
-        {
-          method: "DELETE",
-        }
-      );
-
-      if (response.ok || response.status === 204) {
-        // Reload entries after deletion
-        await loadJournalEntries();
-      } else {
-        alert("Failed to delete journal entry. Please try again.");
-      }
+      await deleteEncryptedJournalEntry({
+        entryId,
+        nodeId: selectedPartId,
+      });
+      await loadJournalEntries();
     } catch (error) {
       console.error("Failed to delete journal entry:", error);
       alert("Failed to delete journal entry. Please try again.");
