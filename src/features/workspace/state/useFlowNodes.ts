@@ -41,6 +41,7 @@ import {
   nestedImpressionIds,
 } from "./lib/journalIdsForDeletedNodes";
 import { publishLiveCanvas } from "./lib/liveCanvas";
+import { noteWorkingMapState } from "./lib/mapSaveCoordinator";
 
 export type NodeActions = ReturnType<typeof useFlowNodes>;
 
@@ -112,7 +113,9 @@ export const useFlowNodes = () => {
   }, [nodes]);
 
   useEffect(() => {
-    publishLiveCanvas(useWorkingStore.getState().mapId, nodes, edges);
+    const mapId = useWorkingStore.getState().mapId;
+    publishLiveCanvas(mapId, nodes, edges);
+    noteWorkingMapState(mapId);
     const handle = requestIdle(() => {
       useWorkingStore.getState().setState({ nodes });
     });

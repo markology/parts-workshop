@@ -607,6 +607,9 @@ export default function CanvasClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Only run cleanup on actual component unmount
 
+  // React runs these cleanups in declaration order, so snapshot and save first.
+  useSaveMapOnLeave(mapId);
+
   // Cleanup effect to clear store when component unmounts or mapId changes
   useEffect(() => {
     return () => {
@@ -621,9 +624,6 @@ export default function CanvasClient({
       });
     };
   }, [mapId]);
-
-  // Snapshot and save after the cleanup above is registered, so this runs first.
-  useSaveMapOnLeave(mapId);
 
   if (typeof window !== "undefined") {
     window.onerror = function (msg, url, lineNo, columnNo, error) {

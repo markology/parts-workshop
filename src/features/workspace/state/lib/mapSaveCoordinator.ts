@@ -25,6 +25,7 @@ type SaveImpl = (
 ) => Promise<CanvasSnapshot & { id: string }>;
 
 const lastSavedFingerprint = new Map<string, string>();
+const lastWorkingSnapshot = new Map<string, WorkingMapSnapshot>();
 const saveChains = new Map<string, Promise<unknown>>();
 
 let saveImpl: SaveImpl = (mapId, snapshot) => saveCanvasMap(mapId, snapshot);
@@ -35,6 +36,7 @@ export function setMapSaveImplForTests(impl: SaveImpl): void {
 
 export function resetMapSaveCoordinatorForTests(): void {
   lastSavedFingerprint.clear();
+  lastWorkingSnapshot.clear();
   saveChains.clear();
   saveImpl = (mapId, snapshot) => saveCanvasMap(mapId, snapshot);
 }
@@ -103,11 +105,33 @@ export function canSaveWorkingSnapshot(snapshot: WorkingMapSnapshot): boolean {
   return Boolean(snapshot.mapId) && snapshot.hydrated;
 }
 
+export function noteWorkingMapState(
+  mapId: string,
+  activeTheme?: string
+): void {
+  const snapshot = captureWorkingSnapshot(mapId, activeTheme);
+  if (!canSaveWorkingSnapshot(snapshot)) return;
+  lastWorkingSnapshot.set(mapId, snapshot);
+}
+
 export function rememberLoadedMap(mapId: string, activeTheme?: string): void {
   if (!mapId) return;
   const snapshot = captureWorkingSnapshot(mapId, activeTheme);
   if (!snapshot.hydrated) return;
+  lastWorkingSnapshot.set(mapId, snapshot);
   lastSavedFingerprint.set(mapId, fingerprintMapSnapshot(snapshot));
+}
+
+function snapshotForLeave(
+  mapId: string,
+  activeTheme?: string
+): WorkingMapSnapshot | null {
+  const current = captureWorkingSnapshot(mapId, activeTheme);
+  if (canSaveWorkingSnapshot(current)) {
+    lastWorkingSnapshot.set(mapId, current);
+    return current;
+  }
+  return lastWorkingSnapshot.get(mapId) ?? null;
 }
 
 export function isWorkingMapDirty(
@@ -252,9 +276,16 @@ export async function saveLeavingMap(
   mapId: string,
   activeTheme?: string
 ): Promise<void> {
-  const snapshot = captureWorkingSnapshot(mapId, activeTheme);
-  if (!canSaveWorkingSnapshot(snapshot)) return;
-  if (!isWorkingMapDirty(mapId, activeTheme)) return;
+  if (!mapId) return;
+  const snapshot = snapshotForLeave(mapId, activeTheme);
+  if (!snapshot || !canSaveWorkingSnapshot(snapshot)) return;
+  const previous = lastSavedFingerprint.get(mapId);
+  if (
+    previous !== undefined &&
+    fingerprintMapSnapshot(snapshot) === previous
+  ) {
+    return;
+  }
 
   try {
     await enqueueMapSave(snapshot);

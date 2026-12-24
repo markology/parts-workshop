@@ -6,6 +6,7 @@ import {
   applySavedMapToStore,
   captureWorkingSnapshot,
   enqueueMapSave,
+  noteWorkingMapState,
   rememberLoadedMap,
   resetMapSaveCoordinatorForTests,
   saveLeavingMap,
@@ -84,6 +85,23 @@ describe("saving a map when leaving it", () => {
     expect(saved[0]?.nodeIds).toEqual(["part-1"]);
     const snapshot = captureWorkingSnapshot(MAP_A);
     expect(snapshot.nodes[0]?.position).toEqual({ x: 40, y: 80 });
+  });
+
+  it("still saves if the store was already cleared when leave runs", async () => {
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    noteWorkingMapState(MAP_A);
+    useWorkingStore.getState().setState({
+      mapId: "",
+      nodes: [],
+      edges: [],
+      hydrated: false,
+    });
+
+    await saveLeavingMap(MAP_A);
+
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.nodeIds).toEqual(["part-1", "part-2"]);
   });
 
   it("sends no save when leaving a map that was opened and not edited", async () => {
@@ -249,6 +267,9 @@ describe("saving a map when leaving it", () => {
     );
 
     expect(canvasClient).toContain("useSaveMapOnLeave");
+    expect(canvasClient.indexOf("useSaveMapOnLeave")).toBeLessThan(
+      canvasClient.indexOf("Clear the store when leaving this map")
+    );
     expect(canvas).not.toContain("useAutoSave");
     expect(saveMap).toContain("saveWorkingMap");
     expect(saveMap).not.toContain("setState({\n          nodes: data.nodes");

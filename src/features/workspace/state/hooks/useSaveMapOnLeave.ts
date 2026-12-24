@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useThemeContext } from "@/state/context/ThemeContext";
 import { useWorkingStore } from "../stores/useWorkingStore";
 import {
+  noteWorkingMapState,
   rememberLoadedMap,
   saveLeavingMap,
 } from "../lib/mapSaveCoordinator";
@@ -26,7 +27,10 @@ export function useSaveMapOnLeave(mapId: string): void {
     };
 
     rememberIfReady();
-    const unsubscribe = useWorkingStore.subscribe(rememberIfReady);
+    const unsubscribe = useWorkingStore.subscribe(() => {
+      rememberIfReady();
+      noteWorkingMapState(mapId, activeThemeRef.current);
+    });
 
     return () => {
       unsubscribe();
