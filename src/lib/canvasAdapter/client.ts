@@ -61,6 +61,10 @@ export class StaleMapSaveError extends Error {
   }
 }
 
+export function recalledSaveSeq(mapId: string): number {
+  return saveSeqByMapId.get(mapId) ?? 0;
+}
+
 export function rememberSaveSeq(mapId: string, saveSeq: number | null | undefined): void {
   if (!mapId || typeof saveSeq !== "number" || !Number.isFinite(saveSeq)) return;
   const current = saveSeqByMapId.get(mapId) ?? 0;
@@ -269,9 +273,13 @@ async function fetchEncryptedMap(mapId: string): Promise<EncryptedCanvasRead> {
   return (await res.json()) as EncryptedCanvasRead;
 }
 
-export async function loadCanvasMap(mapId: string): Promise<
+export async function loadCanvasMap(
+  mapId: string,
+  options?: { rememberSeq?: boolean }
+): Promise<
   CanvasSnapshot & {
     id: string;
+    saveSeq: number;
     journalEntries?: unknown[];
     createdAt?: string;
     updatedAt?: string;
@@ -279,8 +287,10 @@ export async function loadCanvasMap(mapId: string): Promise<
 > {
   await requireMasterKey();
   const encrypted = await fetchEncryptedMap(mapId);
-  rememberSaveSeq(encrypted.id, encrypted.saveSeq);
-  clearMapSaveConflict(encrypted.id);
+  if (options?.rememberSeq !== false) {
+    rememberSaveSeq(encrypted.id, encrypted.saveSeq);
+    clearMapSaveConflict(encrypted.id);
+  }
   let snapshot = await decryptEncryptedCanvas(encrypted);
 
   if (encrypted.legacyPlaintext && !encrypted.ciphertext) {
@@ -309,6 +319,7 @@ export async function loadCanvasMap(mapId: string): Promise<
 
   return {
     id: encrypted.id,
+    saveSeq: encrypted.saveSeq,
     ...snapshot,
     journalEntries: await decryptJournalRecords(
       ((encrypted as EncryptedCanvasRead & { journalEntries?: unknown[] })

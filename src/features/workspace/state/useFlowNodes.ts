@@ -9,6 +9,7 @@ import updateNodeCB from "./updaters/updateNode";
 
 import { useSidebarStore } from "@/features/workspace/state/stores/Sidebar";
 import { useWorkingStore } from "@/features/workspace/state/stores/useWorkingStore";
+import { subscribeMapReload } from "@/features/workspace/state/lib/mapReload";
 import { ImpressionType } from "@/features/workspace/types/Impressions";
 import {
   TensionNode,
@@ -110,6 +111,15 @@ export const useFlowNodes = () => {
   useEffect(() => {
     getNodes.current = () => nodes;
   }, [nodes]);
+
+  useEffect(() => {
+    return subscribeMapReload((mapId) => {
+      const store = useWorkingStore.getState();
+      if (store.mapId !== mapId) return;
+      setNodes(store.nodes);
+      setEdges(store.edges);
+    });
+  }, [setNodes, setEdges]);
 
   useEffect(() => {
     const mapId = useWorkingStore.getState().mapId;
