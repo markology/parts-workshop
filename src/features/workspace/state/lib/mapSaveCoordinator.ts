@@ -1,11 +1,9 @@
 import { toast } from "react-hot-toast";
 import type { Edge } from "@xyflow/react";
 import {
-  claimSaveSeq,
   encryptMapForExit,
   isMapSaveConflicted,
   markMapSaveConflict,
-  keepaliveFits,
   saveCanvasMap,
   sendEncryptedMapBody,
   StaleMapSaveError,
@@ -32,7 +30,7 @@ export type WorkingMapSnapshot = {
 type SaveImpl = (
   mapId: string,
   snapshot: CanvasSnapshot,
-  saveSeq: number
+  saveSeq?: number
 ) => Promise<CanvasSnapshot & { id: string }>;
 
 const lastSavedFingerprint = new Map<string, string>();
@@ -44,7 +42,6 @@ type PendingExitSave = {
   body: string;
   bytes: number;
   keepalive: boolean;
-  saveSeq: number;
 };
 
 type ExitEncrypt = (
@@ -292,10 +289,9 @@ export function queueCanvasSave(
     return Promise.reject(new StaleMapSaveError("elsewhere"));
   }
 
-  const saveSeq = claimSaveSeq(mapId);
   return chainMapSave(mapId, async () => {
     try {
-      return await saveImpl(mapId, snapshot, saveSeq);
+      return await saveImpl(mapId, snapshot);
     } catch (error) {
       noteForeignMapConflict(mapId, error);
       throw error;
@@ -315,21 +311,16 @@ export function enqueueMapSave(
     noteForeignMapConflict(mapId, new StaleMapSaveError("elsewhere"));
     return Promise.reject(new StaleMapSaveError("elsewhere"));
   }
-  const saveSeq = claimSaveSeq(mapId);
   return chainMapSave(mapId, async () => {
     try {
-      const saved = await saveImpl(
-        mapId,
-        {
-          title: snapshot.title,
-          nodes: snapshot.nodes,
-          edges: snapshot.edges,
-          sidebarImpressions: snapshot.sidebarImpressions,
-          workspaceBgColor: snapshot.workspaceBgColor,
-          activeTheme: snapshot.activeTheme,
-        },
-        saveSeq
-      );
+      const saved = await saveImpl(mapId, {
+        title: snapshot.title,
+        nodes: snapshot.nodes,
+        edges: snapshot.edges,
+        sidebarImpressions: snapshot.sidebarImpressions,
+        workspaceBgColor: snapshot.workspaceBgColor,
+        activeTheme: snapshot.activeTheme,
+      });
       applySavedMapToStore(mapId, saved, snapshot.nodes);
       lastSavedFingerprint.set(
         mapId,
@@ -396,24 +387,6 @@ export async function saveLeavingMap(
   }
 }
 
-function stampExitBody(
-  encrypted: { body: string; bytes: number; keepalive: boolean },
-  saveSeq: number
-): { body: string; bytes: number; keepalive: boolean } {
-  try {
-    const payload = JSON.parse(encrypted.body) as Record<string, unknown>;
-    const stamped = JSON.stringify({ ...payload, saveSeq });
-    const bytes = new TextEncoder().encode(stamped).length;
-    return {
-      body: stamped,
-      bytes,
-      keepalive: encrypted.keepalive && keepaliveFits(bytes),
-    };
-  } catch {
-    return encrypted;
-  }
-}
-
 function snapshotPayload(snapshot: WorkingMapSnapshot): CanvasSnapshot {
   return {
     title: snapshot.title,
@@ -457,7 +430,6 @@ async function prepareExitSaveNow(
     return;
   }
 
-  const saveSeq = claimSaveSeq(mapId);
   holdVaultKeys();
   try {
     const encrypted = await exitEncrypt(mapId, snapshotPayload(snapshot));
@@ -468,14 +440,12 @@ async function prepareExitSaveNow(
     ) {
       return;
     }
-    const stamped = stampExitBody(encrypted, saveSeq);
     pendingExit = {
       mapId,
       fingerprint,
-      body: stamped.body,
-      bytes: stamped.bytes,
-      keepalive: stamped.keepalive,
-      saveSeq,
+      body: encrypted.body,
+      bytes: encrypted.bytes,
+      keepalive: encrypted.keepalive,
     };
   } catch {
     // Keep any earlier encrypted copy. A failed refresh must not drop it.
@@ -499,12 +469,13 @@ export async function flushExitSave(
   if (!canSaveWorkingSnapshot(first)) return;
   if (!isWorkingMapDirty(mapId, activeTheme)) return;
 
-  // A later number must not leave this tab until the earlier save has answered.
-  // Otherwise a tab that is behind can pass the server while its first refusal
-  // is still in flight, and its older map replaces the newer one.
-  exitFlush = chainMapSave(mapId, async () => {
+  // Send immediately. Waiting for an earlier save loses the latest edit if the
+  // page closes first. The version check rejects a behind tab even when this
+  // exit save does not wait.
+  exitFlush = (async () => {
     holdVaultKeys();
     try {
+      let supersededRetries = 0;
       while (isWorkingMapDirty(mapId, activeTheme) && !isMapSaveConflicted(mapId)) {
         const snapshot = captureWorkingSnapshot(mapId, activeTheme);
         if (!canSaveWorkingSnapshot(snapshot)) break;
@@ -521,19 +492,29 @@ export async function flushExitSave(
           bytes = pendingExit.bytes;
           keepalive = pendingExit.keepalive;
         } else {
-          const saveSeq = claimSaveSeq(mapId);
           const encrypted = await exitEncrypt(mapId, snapshotPayload(snapshot));
-          const stamped = stampExitBody(encrypted, saveSeq);
-          body = stamped.body;
-          bytes = stamped.bytes;
-          keepalive = stamped.keepalive;
+          body = encrypted.body;
+          bytes = encrypted.bytes;
+          keepalive = encrypted.keepalive;
         }
 
         lastExitNote = keepalive
           ? null
           : `Exit save body was ${bytes} bytes, over the 64 KiB keepalive limit, so it was sent without keepalive.`;
 
-        await exitSend(mapId, body, keepalive);
+        try {
+          await exitSend(mapId, body, keepalive);
+        } catch (error) {
+          if (
+            error instanceof StaleMapSaveError &&
+            error.reason === "superseded" &&
+            supersededRetries < 3
+          ) {
+            supersededRetries += 1;
+            continue;
+          }
+          throw error;
+        }
         lastSavedFingerprint.set(mapId, fingerprint);
         if (pendingExit?.mapId === mapId) pendingExit = null;
       }
@@ -546,7 +527,7 @@ export async function flushExitSave(
     } finally {
       releaseVaultKeys();
     }
-  }).finally(() => {
+  })().finally(() => {
     exitFlush = null;
   });
 

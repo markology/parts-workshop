@@ -20,7 +20,6 @@ import {
   createEncryptedMap,
   loadEncryptedCanvas,
   persistEncryptedCanvas,
-  StaleCanvasSaveError,
 } from "./server";
 import type { CanvasSnapshot } from "./types";
 import { dbPartId } from "./ids";
@@ -511,20 +510,44 @@ describe("Canvas payload validation", () => {
     const snapshot = sampleSnapshot();
     const { encrypted } = await encryptForOwner(snapshot);
     const created = await createEncryptedMap(db, ownerId, encrypted);
+    const loadedStart = await loadEncryptedCanvas(db, ownerId, created.id);
 
     await persistEncryptedCanvas(db, ownerId, created.id, {
       ...encrypted,
-      saveSeq: 2,
+      saveSeq: 22,
+      expectedSaveSeqs: [loadedStart.saveSeq],
     });
     await expect(
       persistEncryptedCanvas(db, ownerId, created.id, {
         ...encrypted,
-        saveSeq: 1,
+        saveSeq: 11,
+        expectedSaveSeqs: [loadedStart.saveSeq],
       })
-    ).rejects.toBeInstanceOf(StaleCanvasSaveError);
+    ).rejects.toMatchObject({ currentSaveSeq: 22 });
 
     const loaded = await loadEncryptedCanvas(db, ownerId, created.id);
-    expect(loaded.saveSeq).toBe(2);
+    expect(loaded.saveSeq).toBe(22);
     expect(loaded.ciphertext).toBe(encrypted.map.ciphertext);
+  });
+
+  it("accepts an exit save that expected the in-flight token after that save landed", async () => {
+    const snapshot = sampleSnapshot();
+    const { encrypted } = await encryptForOwner(snapshot);
+    const created = await createEncryptedMap(db, ownerId, encrypted);
+    const start = (await loadEncryptedCanvas(db, ownerId, created.id)).saveSeq;
+
+    await persistEncryptedCanvas(db, ownerId, created.id, {
+      ...encrypted,
+      saveSeq: 31,
+      expectedSaveSeqs: [start],
+    });
+    await persistEncryptedCanvas(db, ownerId, created.id, {
+      ...encrypted,
+      saveSeq: 32,
+      expectedSaveSeqs: [start, 31],
+    });
+
+    const loaded = await loadEncryptedCanvas(db, ownerId, created.id);
+    expect(loaded.saveSeq).toBe(32);
   });
 });

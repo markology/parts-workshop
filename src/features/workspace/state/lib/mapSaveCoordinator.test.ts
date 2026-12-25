@@ -519,7 +519,7 @@ describe("saving a map when leaving it", () => {
     expect(sent).toEqual(["part-1,part-2,part-3"]);
   });
 
-  it("does not send a later exit save until an earlier save is refused", async () => {
+  it("sends the exit save immediately while an earlier save is unanswered", async () => {
     let release: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -527,7 +527,7 @@ describe("saving a map when leaving it", () => {
     const sent: string[] = [];
     setMapSaveImplForTests(async () => {
       await gate;
-      throw new StaleMapSaveError("elsewhere");
+      throw new StaleMapSaveError("superseded");
     });
     setExitSaveImplForTests(
       async (_mapId, snapshot) => ({
@@ -549,14 +549,34 @@ describe("saving a map when leaving it", () => {
       []
     );
     const exit = flushExitSave(MAP_A);
-    await Promise.resolve();
-    expect(sent).toEqual([]);
+    await vi.waitFor(() => expect(sent).toEqual(["part-1,part-2,part-3"]));
     release?.();
-    await inFlight;
+    await inFlight.catch(() => undefined);
     await exit;
 
-    expect(sent).toEqual([]);
-    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("does not toast when this tab's own older save is superseded", async () => {
+    let attempts = 0;
+    setExitSaveImplForTests(
+      async (_mapId, snapshot) => ({
+        body: snapshot.nodes.map((node) => node.id).join(","),
+        bytes: 32,
+        keepalive: true,
+      }),
+      async () => {
+        attempts += 1;
+        if (attempts === 1) throw new StaleMapSaveError("superseded");
+      }
+    );
+
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    await flushExitSave(MAP_A);
+
+    expect(attempts).toBe(2);
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("toasts once and stops saving after another tab changed the map", async () => {

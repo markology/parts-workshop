@@ -69,7 +69,7 @@ export const useLoadMap = (mapId: string) => {
             ) {
               return;
             }
-            if (typeof map.saveSeq !== "number" || map.saveSeq <= seenSeq) return;
+            if (typeof map.saveSeq !== "number" || map.saveSeq === seenSeq) return;
             const current = useWorkingStore.getState();
             if (!current.hydrated || current.mapId !== mapId) return;
             current.setState({

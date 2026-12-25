@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateMasterKey, generateMapDek, wrapMapDek } from "@/lib/crypto/keys";
 import { clearKeys, setMasterKey } from "@/lib/crypto/keyHolder";
 import {
-  clearCanvasAdapterMemory,
   claimSaveSeq,
+  clearCanvasAdapterMemory,
+  expectedSaveSeqs,
+  isMapSaveConflicted,
   rememberSaveSeq,
   rememberWrappedMapKey,
   saveCanvasMap,
@@ -31,10 +33,10 @@ function snapshot(name: string): CanvasSnapshot {
   };
 }
 
-describe("map save numbers across tabs and queued saves", () => {
+describe("map save versions across tabs and queued saves", () => {
   const fetchMock = vi.fn();
   let serverSeq = 1;
-  let accepted: number[] = [];
+  let accepted: string[] = [];
   let wrappedMapKey = "";
 
   beforeEach(async () => {
@@ -56,15 +58,20 @@ describe("map save numbers across tabs and queued saves", () => {
         return new Response(JSON.stringify([]), { status: 200 });
       }
       if (url === `/api/maps/${MAP_ID}` && init?.method === "PUT") {
-        const body = JSON.parse(String(init.body)) as { saveSeq?: number };
-        const seq = body.saveSeq ?? 0;
-        if (seq <= serverSeq) {
-          return new Response(JSON.stringify({ error: "Stale map save" }), {
-            status: 409,
-          });
+        const body = JSON.parse(String(init.body)) as {
+          saveSeq?: number;
+          expectedSaveSeqs?: number[];
+          map?: { ciphertext?: string };
+        };
+        const expected = body.expectedSaveSeqs ?? [];
+        if (!expected.includes(serverSeq)) {
+          return new Response(
+            JSON.stringify({ error: "Stale map save", currentSaveSeq: serverSeq }),
+            { status: 409 }
+          );
         }
-        serverSeq = seq;
-        accepted.push(seq);
+        serverSeq = body.saveSeq ?? serverSeq;
+        accepted.push(String(body.map?.ciphertext ?? ""));
         return new Response(JSON.stringify({ success: true }), { status: 200 });
       }
       return new Response("not found", { status: 404 });
@@ -80,33 +87,91 @@ describe("map save numbers across tabs and queued saves", () => {
   it("does not let a tab that fell behind overwrite the newer map by retrying", async () => {
     serverSeq = 2;
 
-    await expect(saveCanvasMap(MAP_ID, snapshot("behind"))).rejects.toBeInstanceOf(
-      StaleMapSaveError
-    );
+    await expect(saveCanvasMap(MAP_ID, snapshot("behind"))).rejects.toMatchObject({
+      reason: "elsewhere",
+      currentSaveSeq: 2,
+    });
     await saveCanvasMap(MAP_ID, snapshot("behind-again")).catch(() => undefined);
     await saveCanvasMap(MAP_ID, snapshot("behind-again-2")).catch(() => undefined);
 
     expect(serverSeq).toBe(2);
     expect(accepted).toEqual([]);
+    expect(isMapSaveConflicted(MAP_ID)).toBe(true);
+  });
+
+  it("does not let prepared exit copies or quick edits climb past another tab", async () => {
+    serverSeq = 12;
+    rememberSaveSeq(MAP_ID, 10);
+
+    claimSaveSeq(MAP_ID);
+    claimSaveSeq(MAP_ID);
+    claimSaveSeq(MAP_ID);
+    expect(expectedSaveSeqs(MAP_ID)).toEqual([10]);
+
+    await expect(saveCanvasMap(MAP_ID, snapshot("quiet"))).rejects.toMatchObject({
+      reason: "elsewhere",
+    });
+    await expect(
+      sendEncryptedMapBody(
+        MAP_ID,
+        JSON.stringify(
+          await encryptCanvasSnapshot(snapshot("exit"), await generateMapDek(true), wrappedMapKey)
+        ),
+        true
+      )
+    ).rejects.toBeInstanceOf(StaleMapSaveError);
+
+    expect(serverSeq).toBe(12);
+    expect(accepted).toEqual([]);
+    expect(isMapSaveConflicted(MAP_ID)).toBe(true);
   });
 
   it("drops this tab's own older save quietly and still accepts a later save", async () => {
+    let releaseOlder: (() => void) | undefined;
+    const olderGate = new Promise<void>((resolve) => {
+      releaseOlder = resolve;
+    });
+    const inner = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) as { saveSeq?: number } : {};
+      if (init?.method === "PUT" && body.saveSeq === olderSeq) await olderGate;
+      return inner?.(input, init);
+    });
+
     const olderSeq = claimSaveSeq(MAP_ID);
     const newerSeq = claimSaveSeq(MAP_ID);
+    const older = saveCanvasMap(MAP_ID, snapshot("older-own"), undefined, olderSeq);
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.some((call) => call[1]?.method === "PUT")).toBe(true)
+    );
     await saveCanvasMap(MAP_ID, snapshot("newer-own"), undefined, newerSeq);
-    await expect(
-      saveCanvasMap(MAP_ID, snapshot("older-own"), undefined, olderSeq)
-    ).rejects.toMatchObject({ reason: "superseded" });
+    releaseOlder?.();
+    await expect(older).rejects.toMatchObject({ reason: "superseded" });
 
     expect(serverSeq).toBe(newerSeq);
+    expect(isMapSaveConflicted(MAP_ID)).toBe(false);
     await saveCanvasMap(MAP_ID, snapshot("after-own"));
-    expect(accepted.at(-1)).toBeGreaterThan(newerSeq);
+    expect(accepted).toHaveLength(2);
   });
 
-  it("keeps an older queued snapshot from taking a newer save number", async () => {
-    const olderSnapshot = snapshot("older");
+  it("keeps an older queued snapshot from replacing a newer exit save", async () => {
+    let releaseOlder: (() => void) | undefined;
+    const olderGate = new Promise<void>((resolve) => {
+      releaseOlder = resolve;
+    });
     const olderSeq = claimSaveSeq(MAP_ID);
     const newerSeq = claimSaveSeq(MAP_ID);
+    const inner = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) as { saveSeq?: number } : {};
+      if (init?.method === "PUT" && body.saveSeq === olderSeq) await olderGate;
+      return inner?.(input, init);
+    });
+
+    const older = saveCanvasMap(MAP_ID, snapshot("older"), undefined, olderSeq);
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.some((call) => call[1]?.method === "PUT")).toBe(true)
+    );
     const newerBody = JSON.stringify({
       ...(await encryptCanvasSnapshot(
         snapshot("newer"),
@@ -115,17 +180,11 @@ describe("map save numbers across tabs and queued saves", () => {
       )),
       saveSeq: newerSeq,
     });
-
     await sendEncryptedMapBody(MAP_ID, newerBody, false);
-    await saveCanvasMap(MAP_ID, olderSnapshot, undefined, olderSeq).catch(
-      () => undefined
-    );
+    releaseOlder?.();
+    await older.catch(() => undefined);
 
-    const puts = fetchMock.mock.calls
-      .filter((call) => call[1]?.method === "PUT")
-      .map((call) => JSON.parse(String(call[1]?.body)).saveSeq as number);
-    expect(puts).toHaveLength(2);
-    expect(puts[1]).toBeLessThan(puts[0]);
-    expect(serverSeq).toBe(puts[0]);
+    expect(serverSeq).toBe(newerSeq);
+    expect(isMapSaveConflicted(MAP_ID)).toBe(false);
   });
 });

@@ -64,8 +64,10 @@ export type EncryptedCanvasWrite = {
   nodes: EncryptedNodeRecord[];
   edges: EncryptedEdgeRecord[];
   parts: EncryptedPartRecord[];
-  /** Monotonic client save number. Older numbers must not replace newer ones. */
+  /** Random version token for this save. */
   saveSeq?: number;
+  /** Versions this client will replace: last confirmed, plus its own in-flight tokens. */
+  expectedSaveSeqs?: number[];
 };
 
 export type EncryptedCanvasRead = {

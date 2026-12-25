@@ -117,10 +117,18 @@ function mockRes() {
 }
 
 async function saveMap(mapId: string, payload: unknown) {
+  const current = await db.map.findUnique({
+    where: { id: mapId },
+    select: { saveSeq: true },
+  });
   const req = {
     method: "POST",
     query: { id: mapId },
-    body: payload,
+    body: {
+      ...(payload as object),
+      saveSeq: 17,
+      expectedSaveSeqs: [current?.saveSeq ?? 0],
+    },
   } as unknown as NextApiRequest;
   const res = mockRes();
   await handler(req, res);

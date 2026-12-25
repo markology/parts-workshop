@@ -23,10 +23,59 @@ export class CanvasPayloadValidationError extends Error {
 }
 
 export class StaleCanvasSaveError extends Error {
-  constructor() {
+  readonly currentSaveSeq: number;
+
+  constructor(currentSaveSeq = 0) {
     super("A newer map save already landed");
     this.name = "StaleCanvasSaveError";
+    this.currentSaveSeq = currentSaveSeq;
   }
+}
+
+const MAX_SAVE_SEQ = 2147483647;
+const MAX_EXPECTED_SAVE_SEQS = 32;
+
+function isPositiveSaveSeq(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= MAX_SAVE_SEQ
+  );
+}
+
+function isExpectedSaveSeq(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= MAX_SAVE_SEQ
+  );
+}
+
+function readSaveGuard(
+  payload: EncryptedCanvasWrite
+): { saveSeq: number; expectedSaveSeqs: number[] } | null {
+  if (payload.saveSeq === undefined && payload.expectedSaveSeqs === undefined) {
+    return null;
+  }
+  if (!isPositiveSaveSeq(payload.saveSeq)) {
+    throw new CanvasPayloadValidationError(
+      "saveSeq must be a positive 32-bit integer"
+    );
+  }
+  const expected = payload.expectedSaveSeqs;
+  if (
+    !Array.isArray(expected) ||
+    expected.length < 1 ||
+    expected.length > MAX_EXPECTED_SAVE_SEQS ||
+    expected.some((value) => !isExpectedSaveSeq(value))
+  ) {
+    throw new CanvasPayloadValidationError(
+      "expectedSaveSeqs must be a non-empty list of at most 32 integers"
+    );
+  }
+  return { saveSeq: payload.saveSeq, expectedSaveSeqs: expected };
 }
 
 function asSnapshotFromLegacy(map: {
@@ -222,14 +271,22 @@ export async function persistEncryptedCanvas(
   }
 
   await db.$transaction(async (tx) => {
-    const saveSeq = payload.saveSeq;
-    if (typeof saveSeq === "number" && Number.isInteger(saveSeq) && saveSeq > 0) {
+    const guard = readSaveGuard(payload);
+    if (guard) {
       const claimed = await tx.map.updateMany({
-        where: { id: mapId, saveSeq: { lt: saveSeq } },
-        data: { saveSeq },
+        where: {
+          id: mapId,
+          userId: mapOwnerId,
+          saveSeq: { in: guard.expectedSaveSeqs },
+        },
+        data: { saveSeq: guard.saveSeq },
       });
       if (claimed.count !== 1) {
-        throw new StaleCanvasSaveError();
+        const current = await tx.map.findUnique({
+          where: { id: mapId },
+          select: { saveSeq: true },
+        });
+        throw new StaleCanvasSaveError(current?.saveSeq ?? 0);
       }
     }
 
