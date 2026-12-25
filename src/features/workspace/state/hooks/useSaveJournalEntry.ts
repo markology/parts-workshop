@@ -1,4 +1,4 @@
-import { JournalEntry } from "@/features/workspace/types/Journal";
+import { JournalEntry, JournalType } from "@/features/workspace/types/Journal";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { saveJournalEntry as saveEncryptedJournalEntry } from "@/lib/journal/client";
 import { useWorkingStore } from "@/features/workspace/state/stores/useWorkingStore";
@@ -24,7 +24,7 @@ export const useSaveJournalEntry = () => {
       entryId?: string;
       createNewVersion?: boolean;
       speakers?: string[];
-      journalType?: "normal" | "textThread";
+      journalType?: JournalType;
     }) => {
       const result = await saveEncryptedJournalEntry({
         nodeId,

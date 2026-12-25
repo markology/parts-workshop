@@ -614,5 +614,105 @@ describe("journal client conversion", () => {
     expect(decrypted.title).toBe(MARKER_TITLE);
     expect(decrypted.contentText).toBe(MARKER_TEXT);
     expect(decrypted.speakers).toEqual(["self", MARKER_SPEAKER]);
+    expect(decrypted.journalType).toBe("normal");
+  });
+});
+
+const AI_SESSION_MARKER_TITLE = "AI_SESSION_MARKER_TITLE_ZX9Q";
+const AI_SESSION_MARKER_GUIDE = "AI_SESSION_MARKER_GUIDE_ZX9Q";
+const AI_SESSION_MARKER_USER = "AI_SESSION_MARKER_USER_ZX9Q";
+
+function sampleAiSessionPayload(): JournalPayload {
+  return toJournalPayload({
+    title: AI_SESSION_MARKER_TITLE,
+    content: null,
+    contentJson: {
+      kind: "aiSession",
+      optionId: "work-through-tension",
+      title: AI_SESSION_MARKER_TITLE,
+      messages: [
+        {
+          id: "guide-1",
+          role: "guide",
+          text: AI_SESSION_MARKER_GUIDE,
+          timestamp: "2026-12-25T12:00:00.000Z",
+        },
+        {
+          id: "user-1",
+          role: "user",
+          text: AI_SESSION_MARKER_USER,
+          timestamp: "2026-12-25T12:00:01.000Z",
+        },
+      ],
+    },
+    contentText: `${AI_SESSION_MARKER_GUIDE}\n${AI_SESSION_MARKER_USER}`,
+    contentHtml: null,
+    speakers: ["self"],
+  });
+}
+
+describe("aiSession journal encryption", () => {
+  it("accepts aiSession as a journal type on encrypted writes", async () => {
+    const { dek } = await ownerJournalDek();
+    const encrypted = await encryptPayload(sampleAiSessionPayload(), dek);
+    const write = assertEncryptedJournalWrite({
+      ...encrypted,
+      journalType: "aiSession",
+    });
+    expect(write.journalType).toBe("aiSession");
+  });
+
+  it("round-trips an encrypted aiSession and stores no plaintext", async () => {
+    const { dek } = await ownerJournalDek();
+    const payload = sampleAiSessionPayload();
+    const encrypted = await encryptPayload(payload, dek);
+    expect(encrypted.ciphertext).not.toContain(AI_SESSION_MARKER_TITLE);
+    expect(encrypted.ciphertext).not.toContain(AI_SESSION_MARKER_GUIDE);
+    expect(encrypted.ciphertext).not.toContain(AI_SESSION_MARKER_USER);
+
+    const created = await createEncryptedJournal(db, ownerId, {
+      ...encrypted,
+      journalType: "aiSession",
+      nodeId: "tension-critic-protector",
+    });
+    expect(created.journalType).toBe("aiSession");
+
+    const stored = await db.journalEntry.findUnique({
+      where: { id: created.id },
+    });
+    expect(stored?.journalType).toBe("aiSession");
+    expect(stored?.title).toBeNull();
+    expect(stored?.content).toBeNull();
+    expect(stored?.contentJson).toBeNull();
+    expect(stored?.contentText).toBeNull();
+    expect(stored?.contentHtml).toBeNull();
+    expect(JSON.stringify(stored)).not.toContain(AI_SESSION_MARKER_TITLE);
+    expect(JSON.stringify(stored)).not.toContain(AI_SESSION_MARKER_GUIDE);
+    expect(JSON.stringify(stored)).not.toContain(AI_SESSION_MARKER_USER);
+
+    const loaded = await getEncryptedJournal(db, ownerId, created.id);
+    const decrypted = await decryptJournalRecord(loaded, dek);
+    expect(decrypted.journalType).toBe("aiSession");
+    expect(decrypted.title).toBe(AI_SESSION_MARKER_TITLE);
+    expect(decrypted.contentText).toContain(AI_SESSION_MARKER_USER);
+    expect(payloadsEqual(payload, toJournalPayload(decrypted))).toBe(true);
+
+    const updatedPayload = toJournalPayload({
+      ...payload,
+      contentText: `${payload.contentText}\nsecond turn`,
+    });
+    const updatedEncrypted = await encryptPayload(updatedPayload, dek);
+    const updated = await updateEncryptedJournal(db, ownerId, created.id, {
+      ...updatedEncrypted,
+      journalType: "aiSession",
+    });
+    expect(updated.journalType).toBe("aiSession");
+    const updatedRow = await db.journalEntry.findUnique({
+      where: { id: created.id },
+    });
+    expect(updatedRow?.contentText).toBeNull();
+    expect(JSON.stringify(updatedRow)).not.toContain("second turn");
+    const updatedDecrypted = await decryptJournalRecord(updated, dek);
+    expect(updatedDecrypted.contentText).toContain("second turn");
   });
 });

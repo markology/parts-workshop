@@ -48,7 +48,7 @@ async function migrateJournalTypes() {
       where: {
         OR: [
           { journalType: null },
-          { journalType: { not: { in: ["normal", "textThread"] } } },
+          { journalType: { not: { in: ["normal", "textThread", "aiSession"] } } },
         ],
       },
       select: {

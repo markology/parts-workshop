@@ -2,6 +2,8 @@
 
 import JournalEditor from "./Editor/Editor";
 import TextThreadEditor from "./TextThreadEditor";
+import AiSessionEditor from "./AiSessionEditor";
+import { resolveJournalDrawerEditor } from "@/features/workspace/utils/journalType";
 import { WorkshopNode } from "@/features/workspace/types/Nodes";
 import { ImpressionType } from "@/features/workspace/types/Impressions";
 import {
@@ -94,6 +96,13 @@ export default function JournalDrawer(
     handleCancelSaveModal,
     toggleSpeaker,
   } = useJournalDrawer({ targetNodeProp });
+
+  const drawerEditor = resolveJournalDrawerEditor({
+    journalMode,
+    activeEntryId,
+    showJournalModeSelection,
+    isImpressionJournal: isImpressionJournal ?? false,
+  });
 
   // ContextPanel and HistoryPanel are now separate components
 
@@ -721,6 +730,7 @@ export default function JournalDrawer(
                         showJournalModeSelection ||
                         (journalMode === null && activeEntryId === null);
                       if (journalMode === "textThread") return "600px";
+                      if (journalMode === "aiSession") return "100%";
                       return isShowingJournalOptions ? "700px" : "56rem";
                     })(),
                     maxWidth: (() => {
@@ -728,6 +738,7 @@ export default function JournalDrawer(
                         showJournalModeSelection ||
                         (journalMode === null && activeEntryId === null);
                       if (journalMode === "textThread") return "600px";
+                      if (journalMode === "aiSession") return "56rem";
                       return isShowingJournalOptions ? "700px" : "56rem";
                     })(),
                     ...(distractionFree
@@ -760,13 +771,17 @@ export default function JournalDrawer(
                     }}
                   >
                     {/* Mode Selection */}
-                    {showJournalModeSelection ||
-                    (journalMode === null && activeEntryId === null) ? (
+                    {drawerEditor === "modeSelection" ? (
                       <ModeSelection
                         isImpressionJournal={isImpressionJournal ?? false}
                         onSelectMode={handleModeSelect}
                       />
-                    ) : journalMode === "textThread" && !isImpressionJournal ? (
+                    ) : drawerEditor === "aiSession" ? (
+                      <AiSessionEditor
+                        content={journalDataJson}
+                        onContentChange={setJournalData}
+                      />
+                    ) : drawerEditor === "textThread" ? (
                       <TextThreadEditor
                         content={journalDataJson || "[]"}
                         onContentChange={(jsonString) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useJournalStore } from "@/features/workspace/state/stores/Journal";
 import { useSaveJournalEntry } from "../../../state/hooks/useSaveJournalEntry";
@@ -15,7 +15,16 @@ import {
 } from "@/features/workspace/types/Nodes";
 import { ImpressionType } from "@/features/workspace/types/Impressions";
 import { ImpressionList } from "../../../constants/Impressions";
-import { getJournalModeFromType } from "@/features/workspace/utils/journalType";
+import {
+  getJournalModeFromType,
+  type JournalMode,
+} from "@/features/workspace/utils/journalType";
+import {
+  aiSessionContentText,
+  createAiSessionContent,
+  parseAiSessionContent,
+  serializeAiSessionContent,
+} from "@/features/workspace/utils/aiSessionJournal";
 import { deleteJournalEntry as deleteEncryptedJournalEntry } from "@/lib/journal/client";
 
 interface UseJournalDrawerProps {
@@ -32,6 +41,9 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
   const journalDataJson = useJournalStore((s) => s.journalDataJson);
   const journalDataText = useJournalStore((s) => s.journalDataText);
   const setJournalData = useJournalStore((s) => s.setJournalData);
+  const setLastSavedJournalData = useJournalStore(
+    (s) => s.setLastSavedJournalData
+  );
   const loadEntry = useJournalStore((s) => s.loadEntry);
   const activeEntryId = useJournalStore((s) => s.activeEntryId);
   const selectedSpeakers = useJournalStore((s) => s.selectedSpeakers);
@@ -57,9 +69,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
   // UI State
   const [leftPanelTab, setLeftPanelTab] = useState<"info" | "history">("info");
   const [showLeftPanel, setShowLeftPanel] = useState(true);
-  const [journalMode, setJournalMode] = useState<
-    "normal" | "textThread" | null
-  >(null);
+  const [journalMode, setJournalMode] = useState<JournalMode | null>(null);
   const [showJournalModeSelection, setShowJournalModeSelection] =
     useState(false);
   const [isStartingNewEntry, setIsStartingNewEntry] = useState(false);
@@ -73,6 +83,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
   const [isSavingBeforeClose, setIsSavingBeforeClose] = useState(false);
   const [pendingEntryToSwitch, setPendingEntryToSwitch] =
     useState<JournalEntry | null>(null);
+  const aiSessionSaveInFlight = useRef(false);
   // Speaker-related state for normal journal editor - moved to backup for future use
   // const [activeSpeaker, setActiveSpeaker] = useState<string | null>(null);
 
@@ -212,6 +223,27 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
   // On open or target change, start fresh for the new target
   useEffect(() => {
     if (!isOpen || !journalTarget) return;
+
+    if (journalTarget.type === "node" && journalTarget.startAiSession) {
+      const session = createAiSessionContent(journalTarget.startAiSession);
+      const json = serializeAiSessionContent(session);
+      const text = aiSessionContentText(session);
+      loadEntry({
+        entryId: null,
+        contentJson: json,
+        contentText: text,
+        speakers: ["self"],
+      });
+      // Keep the new session dirty so it can save immediately.
+      setLastSavedJournalData({ json: null, text: "" });
+      setJournalMode("aiSession");
+      setShowJournalModeSelection(false);
+      setIsStartingNewEntry(true);
+      setLeftPanelTab("history");
+      setShowLeftPanel(true);
+      return;
+    }
+
     setJournalData({ json: null, text: "" });
     loadEntry({
       entryId: null,
@@ -220,7 +252,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       speakers: ["self"],
     });
     setJournalMode(null);
-  }, [isOpen, journalTarget, setJournalData, loadEntry]);
+  }, [isOpen, journalTarget, setJournalData, loadEntry, setLastSavedJournalData]);
 
   // Reset isStartingNewEntry and set mode from entry's journalType when an entry is loaded
   useEffect(() => {
@@ -231,7 +263,8 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       const entry = relevantEntries.find((e) => e.id === activeEntryId);
       if (
         entry?.journalType === "normal" ||
-        entry?.journalType === "textThread"
+        entry?.journalType === "textThread" ||
+        entry?.journalType === "aiSession"
       ) {
         const mode = isImpressionJournal ? "normal" : entry.journalType;
         if (journalMode !== mode) {
@@ -255,6 +288,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     if (activeEntryId !== null) return; // Already have a specific entry loaded
     if (isStartingNewEntry) return; // Don't change if user is starting a new entry
     if (hasUnsavedChanges) return; // Don't change if there are unsaved changes
+    if (journalMode === "aiSession") return;
 
     // For impressions, automatically set to normal mode and skip mode selection
     if (isImpressionJournal) {
@@ -277,6 +311,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     isStartingNewEntry,
     hasUnsavedChanges,
     isImpressionJournal,
+    journalMode,
   ]);
 
   const handleSave = useCallback(
@@ -298,11 +333,16 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
           return false;
         }
 
+        const aiSession =
+          journalMode === "aiSession"
+            ? parseAiSessionContent(journalDataJson)
+            : null;
+
         const saveData = {
           nodeId,
           contentJson: journalDataJson,
           contentText: journalDataText,
-          title: undefined, // Don't save empty title
+          title: aiSession?.title, // Don't save empty title
           entryId:
             options?.createNewVersion || !activeEntryId
               ? undefined
@@ -372,6 +412,16 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       journalMode,
     ]
   );
+
+  // Persist AI sessions as soon as they have unsaved turns, including the opening guide.
+  useEffect(() => {
+    if (!isOpen || journalMode !== "aiSession") return;
+    if (!canSave || isSaving || aiSessionSaveInFlight.current) return;
+    aiSessionSaveInFlight.current = true;
+    void handleSave().finally(() => {
+      aiSessionSaveInFlight.current = false;
+    });
+  }, [isOpen, journalMode, canSave, isSaving, handleSave, journalDataJson]);
 
   const handleNewEntry = useCallback(() => {
     // Allow starting new entry freely - don't block
