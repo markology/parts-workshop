@@ -52,9 +52,12 @@ const saveSeqByMapId = new Map<string, number>();
 export const KEEPALIVE_BODY_LIMIT = 64 * 1024;
 
 export class StaleMapSaveError extends Error {
-  constructor() {
+  readonly reason: "superseded" | "elsewhere";
+
+  constructor(reason: "superseded" | "elsewhere" = "superseded") {
     super("A newer map save already landed");
     this.name = "StaleMapSaveError";
+    this.reason = reason;
   }
 }
 
@@ -68,6 +71,21 @@ export function claimSaveSeq(mapId: string): number {
   const next = (saveSeqByMapId.get(mapId) ?? 0) + 1;
   saveSeqByMapId.set(mapId, next);
   return next;
+}
+
+const highestSentSeqByMapId = new Map<string, number>();
+
+export function noteSaveSeqSent(mapId: string, saveSeq: number): void {
+  const current = highestSentSeqByMapId.get(mapId) ?? 0;
+  if (saveSeq > current) highestSentSeqByMapId.set(mapId, saveSeq);
+}
+
+export function staleSaveReason(
+  mapId: string,
+  saveSeq: number
+): "superseded" | "elsewhere" {
+  const highestSent = highestSentSeqByMapId.get(mapId) ?? 0;
+  return saveSeq < highestSent ? "superseded" : "elsewhere";
 }
 
 export function keepaliveFits(bytes: number): boolean {
@@ -97,6 +115,7 @@ export function forgetCanvasMapMemory(mapId: string): void {
   titleByMapId.delete(mapId);
   wrappedMapKeyByMapId.delete(mapId);
   saveSeqByMapId.delete(mapId);
+  highestSentSeqByMapId.delete(mapId);
 }
 
 /** Drop in-memory titles and wrapped map keys after vault lock / reset. */
@@ -104,6 +123,7 @@ export function clearCanvasAdapterMemory(): void {
   titleByMapId.clear();
   wrappedMapKeyByMapId.clear();
   saveSeqByMapId.clear();
+  highestSentSeqByMapId.clear();
   clearJournalAdapterMemory();
 }
 
@@ -292,9 +312,9 @@ export async function loadCanvasMap(mapId: string): Promise<
 export async function saveCanvasMap(
   mapId: string,
   snapshot: CanvasSnapshot,
-  existingWrappedMapKey?: string | null
+  existingWrappedMapKey?: string | null,
+  saveSeq = claimSaveSeq(mapId)
 ): Promise<CanvasSnapshot & { id: string }> {
-  const saveSeq = claimSaveSeq(mapId);
   await requireMasterKey();
 
   let wrapped =
@@ -344,6 +364,7 @@ async function putEncryptedMap(
   const body = JSON.stringify({ ...encrypted, saveSeq });
   const bytes = new TextEncoder().encode(body).length;
   const keepalive = options.keepalive && keepaliveFits(bytes);
+  noteSaveSeqSent(mapId, saveSeq);
   const res = await fetch(`/api/maps/${mapId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
@@ -351,7 +372,7 @@ async function putEncryptedMap(
     keepalive,
   });
   if (res.status === 409) {
-    throw new StaleMapSaveError();
+    throw new StaleMapSaveError(staleSaveReason(mapId, saveSeq));
   }
   if (!res.ok) {
     throw new Error("Failed to save map");
@@ -390,10 +411,12 @@ export async function sendEncryptedMapBody(
   keepalive: boolean
 ): Promise<void> {
   const payload = JSON.parse(body) as EncryptedCanvasWrite;
-  const saveSeq = claimSaveSeq(mapId);
+  const saveSeq =
+    typeof payload.saveSeq === "number" ? payload.saveSeq : claimSaveSeq(mapId);
   const stamped = JSON.stringify({ ...payload, saveSeq });
   const bytes = new TextEncoder().encode(stamped).length;
   const useKeepalive = keepalive && keepaliveFits(bytes);
+  noteSaveSeqSent(mapId, saveSeq);
   const res = await fetch(`/api/maps/${mapId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
@@ -401,7 +424,7 @@ export async function sendEncryptedMapBody(
     keepalive: useKeepalive,
   });
   if (res.status === 409) {
-    throw new StaleMapSaveError();
+    throw new StaleMapSaveError(staleSaveReason(mapId, saveSeq));
   }
   if (!res.ok) {
     throw new Error("Failed to save map");

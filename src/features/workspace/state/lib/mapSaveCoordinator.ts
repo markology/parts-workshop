@@ -1,7 +1,9 @@
 import { toast } from "react-hot-toast";
 import type { Edge } from "@xyflow/react";
 import {
+  claimSaveSeq,
   encryptMapForExit,
+  keepaliveFits,
   saveCanvasMap,
   sendEncryptedMapBody,
   StaleMapSaveError,
@@ -27,7 +29,8 @@ export type WorkingMapSnapshot = {
 
 type SaveImpl = (
   mapId: string,
-  snapshot: CanvasSnapshot
+  snapshot: CanvasSnapshot,
+  saveSeq: number
 ) => Promise<CanvasSnapshot & { id: string }>;
 
 const lastSavedFingerprint = new Map<string, string>();
@@ -39,6 +42,7 @@ type PendingExitSave = {
   body: string;
   bytes: number;
   keepalive: boolean;
+  saveSeq: number;
 };
 
 type ExitEncrypt = (
@@ -51,7 +55,8 @@ type ExitSend = (
   keepalive: boolean
 ) => Promise<void>;
 
-let saveImpl: SaveImpl = (mapId, snapshot) => saveCanvasMap(mapId, snapshot);
+let saveImpl: SaveImpl = (mapId, snapshot, saveSeq) =>
+  saveCanvasMap(mapId, snapshot, undefined, saveSeq);
 let exitEncrypt: ExitEncrypt = (mapId, snapshot) =>
   encryptMapForExit(mapId, snapshot);
 let exitSend: ExitSend = (mapId, body, keepalive) =>
@@ -80,7 +85,8 @@ export function resetMapSaveCoordinatorForTests(): void {
   exitPrepare = null;
   exitFlush = null;
   lastExitNote = null;
-  saveImpl = (mapId, snapshot) => saveCanvasMap(mapId, snapshot);
+  saveImpl = (mapId, snapshot, saveSeq) =>
+    saveCanvasMap(mapId, snapshot, undefined, saveSeq);
   exitEncrypt = (mapId, snapshot) => encryptMapForExit(mapId, snapshot);
   exitSend = (mapId, body, keepalive) =>
     sendEncryptedMapBody(mapId, body, keepalive);
@@ -262,7 +268,8 @@ export function queueCanvasSave(
     return Promise.reject(new Error("Cannot save this map"));
   }
 
-  return chainMapSave(mapId, () => saveImpl(mapId, snapshot));
+  const saveSeq = claimSaveSeq(mapId);
+  return chainMapSave(mapId, () => saveImpl(mapId, snapshot, saveSeq));
 }
 
 export function enqueueMapSave(
@@ -273,15 +280,20 @@ export function enqueueMapSave(
   }
 
   const mapId = snapshot.mapId;
+  const saveSeq = claimSaveSeq(mapId);
   return chainMapSave(mapId, async () => {
-    const saved = await saveImpl(mapId, {
-      title: snapshot.title,
-      nodes: snapshot.nodes,
-      edges: snapshot.edges,
-      sidebarImpressions: snapshot.sidebarImpressions,
-      workspaceBgColor: snapshot.workspaceBgColor,
-      activeTheme: snapshot.activeTheme,
-    });
+    const saved = await saveImpl(
+      mapId,
+      {
+        title: snapshot.title,
+        nodes: snapshot.nodes,
+        edges: snapshot.edges,
+        sidebarImpressions: snapshot.sidebarImpressions,
+        workspaceBgColor: snapshot.workspaceBgColor,
+        activeTheme: snapshot.activeTheme,
+      },
+      saveSeq
+    );
     applySavedMapToStore(mapId, saved, snapshot.nodes);
     lastSavedFingerprint.set(
       mapId,
@@ -337,6 +349,24 @@ export async function saveLeavingMap(
   }
 }
 
+function stampExitBody(
+  encrypted: { body: string; bytes: number; keepalive: boolean },
+  saveSeq: number
+): { body: string; bytes: number; keepalive: boolean } {
+  try {
+    const payload = JSON.parse(encrypted.body) as Record<string, unknown>;
+    const stamped = JSON.stringify({ ...payload, saveSeq });
+    const bytes = new TextEncoder().encode(stamped).length;
+    return {
+      body: stamped,
+      bytes,
+      keepalive: encrypted.keepalive && keepaliveFits(bytes),
+    };
+  } catch {
+    return encrypted;
+  }
+}
+
 function snapshotPayload(snapshot: WorkingMapSnapshot): CanvasSnapshot {
   return {
     title: snapshot.title,
@@ -380,6 +410,7 @@ async function prepareExitSaveNow(
     return;
   }
 
+  const saveSeq = claimSaveSeq(mapId);
   holdVaultKeys();
   try {
     const encrypted = await exitEncrypt(mapId, snapshotPayload(snapshot));
@@ -390,12 +421,14 @@ async function prepareExitSaveNow(
     ) {
       return;
     }
+    const stamped = stampExitBody(encrypted, saveSeq);
     pendingExit = {
       mapId,
       fingerprint,
-      body: encrypted.body,
-      bytes: encrypted.bytes,
-      keepalive: encrypted.keepalive,
+      body: stamped.body,
+      bytes: stamped.bytes,
+      keepalive: stamped.keepalive,
+      saveSeq,
     };
   } catch {
     // Keep any earlier encrypted copy. A failed refresh must not drop it.
@@ -431,10 +464,12 @@ export async function flushExitSave(
         bytes = pendingExit.bytes;
         keepalive = pendingExit.keepalive;
       } else {
+        const saveSeq = claimSaveSeq(mapId);
         const encrypted = await exitEncrypt(mapId, snapshotPayload(snapshot));
-        body = encrypted.body;
-        bytes = encrypted.bytes;
-        keepalive = encrypted.keepalive;
+        const stamped = stampExitBody(encrypted, saveSeq);
+        body = stamped.body;
+        bytes = stamped.bytes;
+        keepalive = stamped.keepalive;
       }
 
       lastExitNote = keepalive
