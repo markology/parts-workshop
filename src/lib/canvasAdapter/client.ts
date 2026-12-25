@@ -46,6 +46,33 @@ export class VaultLockedError extends Error {
 
 const titleByMapId = new Map<string, string>();
 const wrappedMapKeyByMapId = new Map<string, string>();
+const saveSeqByMapId = new Map<string, number>();
+
+/** Browsers reject a keepalive body larger than about 64 KiB. */
+export const KEEPALIVE_BODY_LIMIT = 64 * 1024;
+
+export class StaleMapSaveError extends Error {
+  constructor() {
+    super("A newer map save already landed");
+    this.name = "StaleMapSaveError";
+  }
+}
+
+export function rememberSaveSeq(mapId: string, saveSeq: number | null | undefined): void {
+  if (!mapId || typeof saveSeq !== "number" || !Number.isFinite(saveSeq)) return;
+  const current = saveSeqByMapId.get(mapId) ?? 0;
+  if (saveSeq > current) saveSeqByMapId.set(mapId, saveSeq);
+}
+
+export function claimSaveSeq(mapId: string): number {
+  const next = (saveSeqByMapId.get(mapId) ?? 0) + 1;
+  saveSeqByMapId.set(mapId, next);
+  return next;
+}
+
+export function keepaliveFits(bytes: number): boolean {
+  return bytes > 0 && bytes <= KEEPALIVE_BODY_LIMIT;
+}
 
 export function rememberMapTitle(mapId: string, title: string): void {
   if (title) titleByMapId.set(mapId, title);
@@ -69,16 +96,21 @@ export function recalledWrappedMapKey(mapId: string): string | null {
 export function forgetCanvasMapMemory(mapId: string): void {
   titleByMapId.delete(mapId);
   wrappedMapKeyByMapId.delete(mapId);
+  saveSeqByMapId.delete(mapId);
 }
 
 /** Drop in-memory titles and wrapped map keys after vault lock / reset. */
 export function clearCanvasAdapterMemory(): void {
   titleByMapId.clear();
   wrappedMapKeyByMapId.clear();
+  saveSeqByMapId.clear();
   clearJournalAdapterMemory();
 }
 
 async function requireMasterKey(): Promise<CryptoKey> {
+  const held = getMasterKey();
+  if (held) return held;
+
   const state = await ensureVaultUnlocked();
   if (state.status !== "unlocked") {
     clearCanvasAdapterMemory();
@@ -212,6 +244,7 @@ export async function loadCanvasMap(mapId: string): Promise<
 > {
   await requireMasterKey();
   const encrypted = await fetchEncryptedMap(mapId);
+  rememberSaveSeq(encrypted.id, encrypted.saveSeq);
   let snapshot = await decryptEncryptedCanvas(encrypted);
 
   if (encrypted.legacyPlaintext && !encrypted.ciphertext) {
@@ -261,6 +294,7 @@ export async function saveCanvasMap(
   snapshot: CanvasSnapshot,
   existingWrappedMapKey?: string | null
 ): Promise<CanvasSnapshot & { id: string }> {
+  const saveSeq = claimSaveSeq(mapId);
   await requireMasterKey();
 
   let wrapped =
@@ -296,16 +330,82 @@ export async function saveCanvasMap(
     wrapped
   );
   rememberWrappedMapKey(mapId, encrypted.wrappedMapKey);
+  await putEncryptedMap(mapId, encrypted, { keepalive: false, saveSeq });
+
+  return { id: mapId, ...snapshotToSave };
+}
+
+async function putEncryptedMap(
+  mapId: string,
+  encrypted: EncryptedCanvasWrite,
+  options: { keepalive: boolean; saveSeq: number }
+): Promise<void> {
+  const saveSeq = options.saveSeq;
+  const body = JSON.stringify({ ...encrypted, saveSeq });
+  const bytes = new TextEncoder().encode(body).length;
+  const keepalive = options.keepalive && keepaliveFits(bytes);
   const res = await fetch(`/api/maps/${mapId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(encrypted),
+    body,
+    keepalive,
   });
+  if (res.status === 409) {
+    throw new StaleMapSaveError();
+  }
   if (!res.ok) {
     throw new Error("Failed to save map");
   }
+}
 
-  return { id: mapId, ...snapshotToSave };
+/**
+ * Encrypt the current map for an exit save.
+ * Skips Parts Bank network calls so the PUT can start before the page dies.
+ * The returned body is ciphertext only.
+ */
+export async function encryptMapForExit(
+  mapId: string,
+  snapshot: CanvasSnapshot
+): Promise<{ body: string; bytes: number; keepalive: boolean }> {
+  await requireMasterKey();
+  const wrapped = recalledWrappedMapKey(mapId);
+  const snapshotWithTitle: CanvasSnapshot = {
+    ...snapshot,
+    title: snapshot.title || recalledMapTitle(mapId),
+  };
+  const encrypted = await encryptSnapshotForMap(
+    mapId,
+    snapshotWithTitle,
+    wrapped
+  );
+  rememberWrappedMapKey(mapId, encrypted.wrappedMapKey);
+  const body = JSON.stringify(encrypted);
+  const bytes = new TextEncoder().encode(body).length;
+  return { body, bytes, keepalive: keepaliveFits(bytes) };
+}
+
+export async function sendEncryptedMapBody(
+  mapId: string,
+  body: string,
+  keepalive: boolean
+): Promise<void> {
+  const payload = JSON.parse(body) as EncryptedCanvasWrite;
+  const saveSeq = claimSaveSeq(mapId);
+  const stamped = JSON.stringify({ ...payload, saveSeq });
+  const bytes = new TextEncoder().encode(stamped).length;
+  const useKeepalive = keepalive && keepaliveFits(bytes);
+  const res = await fetch(`/api/maps/${mapId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: stamped,
+    keepalive: useKeepalive,
+  });
+  if (res.status === 409) {
+    throw new StaleMapSaveError();
+  }
+  if (!res.ok) {
+    throw new Error("Failed to save map");
+  }
 }
 
 export async function createCanvasMap(
