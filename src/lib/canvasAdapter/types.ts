@@ -64,6 +64,10 @@ export type EncryptedCanvasWrite = {
   nodes: EncryptedNodeRecord[];
   edges: EncryptedEdgeRecord[];
   parts: EncryptedPartRecord[];
+  /** Random version token for this save. */
+  saveSeq?: number;
+  /** Versions this client will replace: last confirmed, plus its own in-flight tokens. */
+  expectedSaveSeqs?: number[];
 };
 
 export type EncryptedCanvasRead = {
@@ -73,6 +77,7 @@ export type EncryptedCanvasRead = {
   iv: string | null;
   keyVersion: number | null;
   schemaVersion: number;
+  saveSeq: number;
   createdAt: Date | string;
   updatedAt: Date | string;
   isSample: boolean;

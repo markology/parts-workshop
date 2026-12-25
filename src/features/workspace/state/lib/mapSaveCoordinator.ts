@@ -1,6 +1,13 @@
 import { toast } from "react-hot-toast";
 import type { Edge } from "@xyflow/react";
-import { saveCanvasMap } from "@/lib/canvasAdapter/client";
+import {
+  encryptMapForExit,
+  isMapSaveConflicted,
+  markMapSaveConflict,
+  saveCanvasMap,
+  sendEncryptedMapBody,
+  StaleMapSaveError,
+} from "@/lib/canvasAdapter/client";
 import { holdVaultKeys, releaseVaultKeys } from "@/lib/crypto/keyHolder";
 import type { CanvasSnapshot } from "@/lib/canvasAdapter/types";
 import { stampBankPartIdOnNode } from "@/lib/partsBank/canonical";
@@ -22,22 +29,87 @@ export type WorkingMapSnapshot = {
 
 type SaveImpl = (
   mapId: string,
-  snapshot: CanvasSnapshot
+  snapshot: CanvasSnapshot,
+  saveSeq?: number
 ) => Promise<CanvasSnapshot & { id: string }>;
 
 const lastSavedFingerprint = new Map<string, string>();
 const saveChains = new Map<string, Promise<unknown>>();
 
-let saveImpl: SaveImpl = (mapId, snapshot) => saveCanvasMap(mapId, snapshot);
+type PendingExitSave = {
+  mapId: string;
+  fingerprint: string;
+  body: string;
+  bytes: number;
+  keepalive: boolean;
+};
+
+type ExitEncrypt = (
+  mapId: string,
+  snapshot: CanvasSnapshot
+) => Promise<{ body: string; bytes: number; keepalive: boolean }>;
+type ExitSend = (
+  mapId: string,
+  body: string,
+  keepalive: boolean
+) => Promise<void>;
+
+let saveImpl: SaveImpl = (mapId, snapshot, saveSeq) =>
+  saveCanvasMap(mapId, snapshot, undefined, saveSeq);
+let exitEncrypt: ExitEncrypt = (mapId, snapshot) =>
+  encryptMapForExit(mapId, snapshot);
+let exitSend: ExitSend = (mapId, body, keepalive) =>
+  sendEncryptedMapBody(mapId, body, keepalive);
+let pendingExit: PendingExitSave | null = null;
+let exitPrepare: Promise<void> | null = null;
+let exitFlush: Promise<void> | null = null;
+let lastExitNote: string | null = null;
+const conflictToastShown = new Set<string>();
+
+export const MAP_CHANGED_ELSEWHERE =
+  "This map was changed in another tab or device. Refresh to get the latest. Your latest changes here were not saved.";
+
+function noteForeignMapConflict(mapId: string, error: unknown): boolean {
+  if (!(error instanceof StaleMapSaveError) || error.reason !== "elsewhere") {
+    return false;
+  }
+  markMapSaveConflict(mapId);
+  if (!conflictToastShown.has(mapId)) {
+    conflictToastShown.add(mapId);
+    toast.error(MAP_CHANGED_ELSEWHERE);
+  }
+  return true;
+}
 
 export function setMapSaveImplForTests(impl: SaveImpl): void {
   saveImpl = impl;
 }
 
+export function setExitSaveImplForTests(
+  encrypt: ExitEncrypt,
+  send: ExitSend
+): void {
+  exitEncrypt = encrypt;
+  exitSend = send;
+}
+
 export function resetMapSaveCoordinatorForTests(): void {
   lastSavedFingerprint.clear();
   saveChains.clear();
-  saveImpl = (mapId, snapshot) => saveCanvasMap(mapId, snapshot);
+  pendingExit = null;
+  exitPrepare = null;
+  exitFlush = null;
+  lastExitNote = null;
+  conflictToastShown.clear();
+  saveImpl = (mapId, snapshot, saveSeq) =>
+    saveCanvasMap(mapId, snapshot, undefined, saveSeq);
+  exitEncrypt = (mapId, snapshot) => encryptMapForExit(mapId, snapshot);
+  exitSend = (mapId, body, keepalive) =>
+    sendEncryptedMapBody(mapId, body, keepalive);
+}
+
+export function lastExitSaveNote(): string | null {
+  return lastExitNote;
 }
 
 function stableNode(node: WorkshopNode): Record<string, unknown> {
@@ -117,8 +189,9 @@ export function isWorkingMapDirty(
 ): boolean {
   const snapshot = captureWorkingSnapshot(mapId, activeTheme);
   if (!canSaveWorkingSnapshot(snapshot)) return false;
+  if (isMapSaveConflicted(mapId)) return false;
   const previous = lastSavedFingerprint.get(mapId);
-  if (previous === undefined) return true;
+  if (previous === undefined) return false;
   return fingerprintMapSnapshot(snapshot) !== previous;
 }
 
@@ -211,8 +284,19 @@ export function queueCanvasSave(
   if (!mapId) {
     return Promise.reject(new Error("Cannot save this map"));
   }
+  if (isMapSaveConflicted(mapId)) {
+    noteForeignMapConflict(mapId, new StaleMapSaveError("elsewhere"));
+    return Promise.reject(new StaleMapSaveError("elsewhere"));
+  }
 
-  return chainMapSave(mapId, () => saveImpl(mapId, snapshot));
+  return chainMapSave(mapId, async () => {
+    try {
+      return await saveImpl(mapId, snapshot);
+    } catch (error) {
+      noteForeignMapConflict(mapId, error);
+      throw error;
+    }
+  });
 }
 
 export function enqueueMapSave(
@@ -223,27 +307,36 @@ export function enqueueMapSave(
   }
 
   const mapId = snapshot.mapId;
+  if (isMapSaveConflicted(mapId)) {
+    noteForeignMapConflict(mapId, new StaleMapSaveError("elsewhere"));
+    return Promise.reject(new StaleMapSaveError("elsewhere"));
+  }
   return chainMapSave(mapId, async () => {
-    const saved = await saveImpl(mapId, {
-      title: snapshot.title,
-      nodes: snapshot.nodes,
-      edges: snapshot.edges,
-      sidebarImpressions: snapshot.sidebarImpressions,
-      workspaceBgColor: snapshot.workspaceBgColor,
-      activeTheme: snapshot.activeTheme,
-    });
-    applySavedMapToStore(mapId, saved, snapshot.nodes);
-    lastSavedFingerprint.set(
-      mapId,
-      fingerprintMapSnapshot({
-        nodes: saved.nodes as WorkshopNode[],
-        edges: (saved.edges ?? snapshot.edges) as Edge[],
-        sidebarImpressions:
-          saved.sidebarImpressions ?? snapshot.sidebarImpressions,
-        workspaceBgColor: saved.workspaceBgColor ?? snapshot.workspaceBgColor,
-      })
-    );
-    return saved;
+    try {
+      const saved = await saveImpl(mapId, {
+        title: snapshot.title,
+        nodes: snapshot.nodes,
+        edges: snapshot.edges,
+        sidebarImpressions: snapshot.sidebarImpressions,
+        workspaceBgColor: snapshot.workspaceBgColor,
+        activeTheme: snapshot.activeTheme,
+      });
+      applySavedMapToStore(mapId, saved, snapshot.nodes);
+      lastSavedFingerprint.set(
+        mapId,
+        fingerprintMapSnapshot({
+          nodes: saved.nodes as WorkshopNode[],
+          edges: (saved.edges ?? snapshot.edges) as Edge[],
+          sidebarImpressions:
+            saved.sidebarImpressions ?? snapshot.sidebarImpressions,
+          workspaceBgColor: saved.workspaceBgColor ?? snapshot.workspaceBgColor,
+        })
+      );
+      return saved;
+    } catch (error) {
+      noteForeignMapConflict(mapId, error);
+      throw error;
+    }
   });
 }
 
@@ -253,7 +346,12 @@ export async function saveWorkingMap(
 ): Promise<(CanvasSnapshot & { id: string }) | null> {
   const snapshot = captureWorkingSnapshot(mapId, activeTheme);
   if (!canSaveWorkingSnapshot(snapshot)) return null;
-  return enqueueMapSave(snapshot);
+  try {
+    return await enqueueMapSave(snapshot);
+  } catch (error) {
+    if (noteForeignMapConflict(mapId, error)) return null;
+    throw error;
+  }
 }
 
 export async function saveLeavingMap(
@@ -264,6 +362,9 @@ export async function saveLeavingMap(
   const snapshot = captureWorkingSnapshot(mapId, activeTheme);
   clearLiveCanvas(mapId);
   if (!canSaveWorkingSnapshot(snapshot)) return;
+  if (exitFlush) {
+    await exitFlush.catch(() => undefined);
+  }
   const previous = lastSavedFingerprint.get(mapId);
   if (
     previous !== undefined &&
@@ -275,10 +376,161 @@ export async function saveLeavingMap(
   holdVaultKeys();
   try {
     await enqueueMapSave(snapshot);
-  } catch {
-    toast.error("Failed to save map");
+  } catch (error) {
+    if (!noteForeignMapConflict(mapId, error)) {
+      if (!(error instanceof StaleMapSaveError)) {
+        toast.error("Failed to save map");
+      }
+    }
   } finally {
     releaseVaultKeys();
   }
+}
+
+function snapshotPayload(snapshot: WorkingMapSnapshot): CanvasSnapshot {
+  return {
+    title: snapshot.title,
+    nodes: snapshot.nodes,
+    edges: snapshot.edges,
+    sidebarImpressions: snapshot.sidebarImpressions,
+    workspaceBgColor: snapshot.workspaceBgColor,
+    activeTheme: snapshot.activeTheme,
+  };
+}
+
+export async function prepareExitSave(
+  mapId: string,
+  activeTheme?: string
+): Promise<void> {
+  const run = prepareExitSaveNow(mapId, activeTheme);
+  exitPrepare = run;
+  try {
+    await run;
+  } finally {
+    if (exitPrepare === run) exitPrepare = null;
+  }
+}
+
+async function prepareExitSaveNow(
+  mapId: string,
+  activeTheme?: string
+): Promise<void> {
+  if (!mapId || isMapSaveConflicted(mapId)) return;
+  const snapshot = captureWorkingSnapshot(mapId, activeTheme);
+  if (!canSaveWorkingSnapshot(snapshot) || !isWorkingMapDirty(mapId, activeTheme)) {
+    if (pendingExit?.mapId === mapId) pendingExit = null;
+    return;
+  }
+  const fingerprint = fingerprintMapSnapshot(snapshot);
+  if (
+    pendingExit &&
+    pendingExit.mapId === mapId &&
+    pendingExit.fingerprint === fingerprint
+  ) {
+    return;
+  }
+
+  holdVaultKeys();
+  try {
+    const encrypted = await exitEncrypt(mapId, snapshotPayload(snapshot));
+    const latest = captureWorkingSnapshot(mapId, activeTheme);
+    if (
+      !canSaveWorkingSnapshot(latest) ||
+      fingerprintMapSnapshot(latest) !== fingerprint
+    ) {
+      return;
+    }
+    pendingExit = {
+      mapId,
+      fingerprint,
+      body: encrypted.body,
+      bytes: encrypted.bytes,
+      keepalive: encrypted.keepalive,
+    };
+  } catch {
+    // Keep any earlier encrypted copy. A failed refresh must not drop it.
+  } finally {
+    releaseVaultKeys();
+  }
+}
+
+export async function flushExitSave(
+  mapId: string,
+  activeTheme?: string
+): Promise<void> {
+  if (!mapId) return;
+  if (isMapSaveConflicted(mapId)) {
+    noteForeignMapConflict(mapId, new StaleMapSaveError("elsewhere"));
+    return;
+  }
+  if (exitFlush) return exitFlush;
+
+  const first = captureWorkingSnapshot(mapId, activeTheme);
+  if (!canSaveWorkingSnapshot(first)) return;
+  if (!isWorkingMapDirty(mapId, activeTheme)) return;
+
+  // Send immediately. Waiting for an earlier save loses the latest edit if the
+  // page closes first. The version check rejects a behind tab even when this
+  // exit save does not wait.
+  exitFlush = (async () => {
+    holdVaultKeys();
+    try {
+      let supersededRetries = 0;
+      while (isWorkingMapDirty(mapId, activeTheme) && !isMapSaveConflicted(mapId)) {
+        const snapshot = captureWorkingSnapshot(mapId, activeTheme);
+        if (!canSaveWorkingSnapshot(snapshot)) break;
+        const fingerprint = fingerprintMapSnapshot(snapshot);
+        let body: string;
+        let bytes: number;
+        let keepalive: boolean;
+        if (
+          pendingExit &&
+          pendingExit.mapId === mapId &&
+          pendingExit.fingerprint === fingerprint
+        ) {
+          body = pendingExit.body;
+          bytes = pendingExit.bytes;
+          keepalive = pendingExit.keepalive;
+        } else {
+          const encrypted = await exitEncrypt(mapId, snapshotPayload(snapshot));
+          body = encrypted.body;
+          bytes = encrypted.bytes;
+          keepalive = encrypted.keepalive;
+        }
+
+        lastExitNote = keepalive
+          ? null
+          : `Exit save body was ${bytes} bytes, over the 64 KiB keepalive limit, so it was sent without keepalive.`;
+
+        try {
+          await exitSend(mapId, body, keepalive);
+        } catch (error) {
+          if (
+            error instanceof StaleMapSaveError &&
+            error.reason === "superseded" &&
+            supersededRetries < 3
+          ) {
+            supersededRetries += 1;
+            continue;
+          }
+          throw error;
+        }
+        lastSavedFingerprint.set(mapId, fingerprint);
+        if (pendingExit?.mapId === mapId) pendingExit = null;
+      }
+    } catch (error) {
+      if (!noteForeignMapConflict(mapId, error)) {
+        if (!(error instanceof StaleMapSaveError)) {
+          toast.error("Failed to save map");
+        }
+      }
+    } finally {
+      releaseVaultKeys();
+    }
+  })().finally(() => {
+    exitFlush = null;
+  });
+
+  return exitFlush;
 }
 

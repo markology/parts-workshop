@@ -7,6 +7,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import {
   CanvasPayloadValidationError,
   persistEncryptedCanvas,
+  StaleCanvasSaveError,
 } from "@/lib/canvasAdapter/server";
 import type { EncryptedCanvasWrite } from "@/lib/canvasAdapter/types";
 import { DalAuthorizationError, DalNotFoundError } from "@/lib/dal/errors";
@@ -58,6 +59,11 @@ export default async function handler(
           error: "Encrypted canvas payload required",
         });
       }
+      if (body.saveSeq === undefined || body.expectedSaveSeqs === undefined) {
+        return res.status(400).json({
+          error: "saveSeq and expectedSaveSeqs are required",
+        });
+      }
 
       await persistEncryptedCanvas(prisma, userId, body.mapId, body);
       res.status(200).json({ ok: true });
@@ -70,6 +76,12 @@ export default async function handler(
       }
       if (err instanceof CanvasPayloadValidationError) {
         return res.status(400).json({ error: err.message });
+      }
+      if (err instanceof StaleCanvasSaveError) {
+        return res.status(409).json({
+          error: "Stale map save",
+          currentSaveSeq: err.currentSaveSeq,
+        });
       }
       console.error("Encrypted save error");
       res.status(500).json({ error: "Save failed" });

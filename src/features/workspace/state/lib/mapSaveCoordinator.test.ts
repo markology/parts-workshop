@@ -8,10 +8,27 @@ import {
   enqueueMapSave,
   rememberLoadedMap,
   resetMapSaveCoordinatorForTests,
+  flushExitSave,
+  lastExitSaveNote,
+  prepareExitSave,
   saveLeavingMap,
+  saveWorkingMap,
+  setExitSaveImplForTests,
   setMapSaveImplForTests,
   waitForMapSave,
+  MAP_CHANGED_ELSEWHERE,
 } from "./mapSaveCoordinator";
+import {
+  keepaliveFits,
+  KEEPALIVE_BODY_LIMIT,
+  clearCanvasAdapterMemory,
+  StaleMapSaveError,
+} from "@/lib/canvasAdapter/client";
+import { toast } from "react-hot-toast";
+
+vi.mock("react-hot-toast", () => ({
+  toast: { error: vi.fn(), success: vi.fn() },
+}));
 import { clearLiveCanvas, publishLiveCanvas } from "./liveCanvas";
 import type { WorkshopNode } from "@/features/workspace/types/Nodes";
 
@@ -46,7 +63,9 @@ describe("saving a map when leaving it", () => {
   beforeEach(() => {
     saved.length = 0;
     resetMapSaveCoordinatorForTests();
+    clearCanvasAdapterMemory();
     clearLiveCanvas();
+    vi.mocked(toast.error).mockClear();
     useWorkingStore.getState().setState({
       mapId: "",
       nodes: [],
@@ -65,6 +84,10 @@ describe("saving a map when leaving it", () => {
       });
       return { id: mapId, ...snapshot };
     });
+    setExitSaveImplForTests(
+      async () => ({ body: "encrypted", bytes: 16, keepalive: true }),
+      async () => undefined
+    );
   });
 
   afterEach(() => {
@@ -320,6 +343,9 @@ describe("saving a map when leaving it", () => {
     expect(saveMap).toContain("saveWorkingMap");
     expect(saveMap).not.toContain("setState({\n          nodes: data.nodes");
     expect(autoSave).toContain("saveWorkingMap");
+    expect(autoSave).toContain("pagehide");
+    expect(autoSave).toContain("visibilitychange");
+    expect(autoSave).not.toContain("beforeunload");
     expect(autoSave).not.toContain("nodes: saved.nodes");
     expect(loadMap).toContain("waitForMapSave");
     expect(flow).toContain("publishLiveCanvas");
@@ -380,5 +406,263 @@ describe("saving a map when leaving it", () => {
     await saveLeavingMap(MAP_A);
 
     expect(saved).toHaveLength(1);
+  });
+
+  it("sends no exit save for an unchanged or unloaded map", async () => {
+    const sent: string[] = [];
+    setExitSaveImplForTests(
+      async (_mapId, snapshot) => ({
+        body: JSON.stringify({ nodes: snapshot.nodes.map((node) => node.id) }),
+        bytes: 32,
+        keepalive: true,
+      }),
+      async (_mapId, body) => {
+        sent.push(body);
+      }
+    );
+
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    await flushExitSave(MAP_A);
+    expect(sent).toHaveLength(0);
+
+    useWorkingStore.getState().setState({ hydrated: false });
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    await flushExitSave(MAP_A);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("sends a prepared exit save and does not send it again", async () => {
+    const sent: Array<{ body: string; keepalive: boolean }> = [];
+    setExitSaveImplForTests(
+      async (_mapId, snapshot) => ({
+        body: snapshot.nodes.map((node) => node.id).join(","),
+        bytes: 24,
+        keepalive: true,
+      }),
+      async (_mapId, body, keepalive) => {
+        sent.push({ body, keepalive });
+      }
+    );
+
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    await prepareExitSave(MAP_A);
+    await flushExitSave(MAP_A);
+    await flushExitSave(MAP_A);
+
+    expect(sent).toEqual([{ body: "part-1,part-2", keepalive: true }]);
+  });
+
+  it("does not save again on leave after the exit save already sent that snapshot", async () => {
+    const sent: string[] = [];
+    setExitSaveImplForTests(
+      async (_mapId, snapshot) => ({
+        body: snapshot.nodes.map((node) => node.id).join(","),
+        bytes: 24,
+        keepalive: true,
+      }),
+      async (_mapId, body) => {
+        sent.push(body);
+      }
+    );
+
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    await flushExitSave(MAP_A);
+    await saveLeavingMap(MAP_A);
+
+    expect(sent).toEqual(["part-1,part-2"]);
+    expect(saved).toHaveLength(0);
+  });
+
+  it("sends the newer snapshot when the page hides during an in-flight save", async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sent: string[] = [];
+    setMapSaveImplForTests(async (mapId, snapshot) => {
+      await gate;
+      saved.push({
+        mapId,
+        nodeIds: snapshot.nodes.map((node) => node.id),
+        names: snapshot.nodes.map((node) =>
+          String((node.data as { name?: string } | undefined)?.name ?? "")
+        ),
+      });
+      return { id: mapId, ...snapshot };
+    });
+    setExitSaveImplForTests(
+      async (_mapId, snapshot) => ({
+        body: snapshot.nodes.map((node) => node.id).join(","),
+        bytes: 32,
+        keepalive: true,
+      }),
+      async (_mapId, body) => {
+        sent.push(body);
+      }
+    );
+
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    const inFlight = saveWorkingMap(MAP_A);
+    publishLiveCanvas(
+      MAP_A,
+      [part("part-1", "Critic"), part("part-2", "New"), part("part-3", "Later")],
+      []
+    );
+    const exit = flushExitSave(MAP_A);
+    release?.();
+    await inFlight;
+    await exit;
+
+    expect(sent).toEqual(["part-1,part-2,part-3"]);
+  });
+
+  it("sends the exit save immediately while an earlier save is unanswered", async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sent: string[] = [];
+    setMapSaveImplForTests(async () => {
+      await gate;
+      throw new StaleMapSaveError("superseded");
+    });
+    setExitSaveImplForTests(
+      async (_mapId, snapshot) => ({
+        body: snapshot.nodes.map((node) => node.id).join(","),
+        bytes: 32,
+        keepalive: true,
+      }),
+      async (_mapId, body) => {
+        sent.push(body);
+      }
+    );
+
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    const inFlight = saveWorkingMap(MAP_A);
+    publishLiveCanvas(
+      MAP_A,
+      [part("part-1", "Critic"), part("part-2", "New"), part("part-3", "Later")],
+      []
+    );
+    const exit = flushExitSave(MAP_A);
+    await vi.waitFor(() => expect(sent).toEqual(["part-1,part-2,part-3"]));
+    release?.();
+    await inFlight.catch(() => undefined);
+    await exit;
+
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("does not toast when this tab's own older save is superseded", async () => {
+    let attempts = 0;
+    setExitSaveImplForTests(
+      async (_mapId, snapshot) => ({
+        body: snapshot.nodes.map((node) => node.id).join(","),
+        bytes: 32,
+        keepalive: true,
+      }),
+      async () => {
+        attempts += 1;
+        if (attempts === 1) throw new StaleMapSaveError("superseded");
+      }
+    );
+
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    await flushExitSave(MAP_A);
+
+    expect(attempts).toBe(2);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("toasts once and stops saving after another tab changed the map", async () => {
+    let saves = 0;
+    setMapSaveImplForTests(async () => {
+      saves += 1;
+      throw new StaleMapSaveError("elsewhere");
+    });
+    setExitSaveImplForTests(
+      async () => ({ body: "encrypted", bytes: 16, keepalive: true }),
+      async () => {
+        saves += 1;
+        throw new StaleMapSaveError("elsewhere");
+      }
+    );
+
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    await saveWorkingMap(MAP_A);
+    publishLiveCanvas(
+      MAP_A,
+      [part("part-1", "Critic"), part("part-2", "New"), part("part-3", "Again")],
+      []
+    );
+    await saveWorkingMap(MAP_A);
+    await flushExitSave(MAP_A);
+
+    expect(saves).toBe(1);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith(MAP_CHANGED_ELSEWHERE);
+  });
+
+  it("sends again when the map changes during an in-flight exit save", async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sent: string[] = [];
+    setExitSaveImplForTests(
+      async (_mapId, snapshot) => ({
+        body: snapshot.nodes.map((node) => node.id).join(","),
+        bytes: 32,
+        keepalive: true,
+      }),
+      async (_mapId, body) => {
+        sent.push(body);
+        if (sent.length === 1) await gate;
+      }
+    );
+
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    const first = flushExitSave(MAP_A);
+    await vi.waitFor(() => expect(sent).toEqual(["part-1,part-2"]));
+    publishLiveCanvas(
+      MAP_A,
+      [part("part-1", "Critic"), part("part-2", "New"), part("part-3", "Later")],
+      []
+    );
+    const second = flushExitSave(MAP_A);
+    release?.();
+    await Promise.all([first, second]);
+
+    expect(sent).toEqual(["part-1,part-2", "part-1,part-2,part-3"]);
+  });
+
+  it("sends an oversize exit body without keepalive and records the limit", async () => {
+    const sent: boolean[] = [];
+    setExitSaveImplForTests(
+      async () => ({
+        body: "encrypted",
+        bytes: KEEPALIVE_BODY_LIMIT + 1,
+        keepalive: false,
+      }),
+      async (_mapId, _body, keepalive) => {
+        sent.push(keepalive);
+      }
+    );
+
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    await flushExitSave(MAP_A);
+
+    expect(sent).toEqual([false]);
+    expect(lastExitSaveNote()).toContain("64 KiB");
+    expect(keepaliveFits(KEEPALIVE_BODY_LIMIT)).toBe(true);
+    expect(keepaliveFits(KEEPALIVE_BODY_LIMIT + 1)).toBe(false);
   });
 });

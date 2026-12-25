@@ -7,6 +7,7 @@ import {
   deleteEncryptedMap,
   loadEncryptedCanvas,
   persistEncryptedCanvas,
+  StaleCanvasSaveError,
 } from "@/lib/canvasAdapter/server";
 import type { EncryptedCanvasWrite } from "@/lib/canvasAdapter/types";
 import { DalAuthorizationError, DalNotFoundError } from "@/lib/dal/errors";
@@ -102,6 +103,11 @@ export default async function handler(
           error: "Encrypted canvas payload required",
         });
       }
+      if (body.saveSeq === undefined || body.expectedSaveSeqs === undefined) {
+        return res.status(400).json({
+          error: "saveSeq and expectedSaveSeqs are required",
+        });
+      }
 
       const saved = await persistEncryptedCanvas(prisma, userId, id, body);
 
@@ -115,6 +121,12 @@ export default async function handler(
       }
       if (error instanceof CanvasPayloadValidationError) {
         return res.status(400).json({ error: error.message });
+      }
+      if (error instanceof StaleCanvasSaveError) {
+        return res.status(409).json({
+          error: "Stale map save",
+          currentSaveSeq: error.currentSaveSeq,
+        });
       }
       return res.status(500).json({ error: "Update failed" });
     }

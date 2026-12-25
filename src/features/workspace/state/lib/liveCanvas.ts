@@ -8,6 +8,16 @@ type LiveCanvas = {
 };
 
 let liveCanvas: LiveCanvas | null = null;
+const listeners = new Set<(mapId: string) => void>();
+
+export function subscribeLiveCanvas(
+  listener: (mapId: string) => void
+): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
 
 export function publishLiveCanvas(
   mapId: string,
@@ -16,6 +26,7 @@ export function publishLiveCanvas(
 ): void {
   if (!mapId) return;
   liveCanvas = { mapId, nodes, edges };
+  for (const listener of listeners) listener(mapId);
 }
 
 export function readLiveCanvas(mapId: string): LiveCanvas | null {
