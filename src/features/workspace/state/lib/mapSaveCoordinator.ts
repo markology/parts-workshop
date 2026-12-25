@@ -3,6 +3,8 @@ import type { Edge } from "@xyflow/react";
 import {
   claimSaveSeq,
   encryptMapForExit,
+  isMapSaveConflicted,
+  markMapSaveConflict,
   keepaliveFits,
   saveCanvasMap,
   sendEncryptedMapBody,
@@ -65,6 +67,22 @@ let pendingExit: PendingExitSave | null = null;
 let exitPrepare: Promise<void> | null = null;
 let exitFlush: Promise<void> | null = null;
 let lastExitNote: string | null = null;
+const conflictToastShown = new Set<string>();
+
+export const MAP_CHANGED_ELSEWHERE =
+  "This map was changed in another tab or device. Refresh to get the latest. Your latest changes here were not saved.";
+
+function noteForeignMapConflict(mapId: string, error: unknown): boolean {
+  if (!(error instanceof StaleMapSaveError) || error.reason !== "elsewhere") {
+    return false;
+  }
+  markMapSaveConflict(mapId);
+  if (!conflictToastShown.has(mapId)) {
+    conflictToastShown.add(mapId);
+    toast.error(MAP_CHANGED_ELSEWHERE);
+  }
+  return true;
+}
 
 export function setMapSaveImplForTests(impl: SaveImpl): void {
   saveImpl = impl;
@@ -85,6 +103,7 @@ export function resetMapSaveCoordinatorForTests(): void {
   exitPrepare = null;
   exitFlush = null;
   lastExitNote = null;
+  conflictToastShown.clear();
   saveImpl = (mapId, snapshot, saveSeq) =>
     saveCanvasMap(mapId, snapshot, undefined, saveSeq);
   exitEncrypt = (mapId, snapshot) => encryptMapForExit(mapId, snapshot);
@@ -173,6 +192,7 @@ export function isWorkingMapDirty(
 ): boolean {
   const snapshot = captureWorkingSnapshot(mapId, activeTheme);
   if (!canSaveWorkingSnapshot(snapshot)) return false;
+  if (isMapSaveConflicted(mapId)) return false;
   const previous = lastSavedFingerprint.get(mapId);
   if (previous === undefined) return false;
   return fingerprintMapSnapshot(snapshot) !== previous;
@@ -267,9 +287,18 @@ export function queueCanvasSave(
   if (!mapId) {
     return Promise.reject(new Error("Cannot save this map"));
   }
+  if (isMapSaveConflicted(mapId)) {
+    noteForeignMapConflict(mapId, new StaleMapSaveError("elsewhere"));
+    return Promise.reject(new StaleMapSaveError("elsewhere"));
+  }
 
   const saveSeq = claimSaveSeq(mapId);
-  return chainMapSave(mapId, () => saveImpl(mapId, snapshot, saveSeq));
+  return chainMapSave(mapId, () => saveImpl(mapId, snapshot, saveSeq)).catch(
+    (error) => {
+      noteForeignMapConflict(mapId, error);
+      throw error;
+    }
+  );
 }
 
 export function enqueueMapSave(
@@ -280,6 +309,10 @@ export function enqueueMapSave(
   }
 
   const mapId = snapshot.mapId;
+  if (isMapSaveConflicted(mapId)) {
+    noteForeignMapConflict(mapId, new StaleMapSaveError("elsewhere"));
+    return Promise.reject(new StaleMapSaveError("elsewhere"));
+  }
   const saveSeq = claimSaveSeq(mapId);
   return chainMapSave(mapId, async () => {
     const saved = await saveImpl(
@@ -315,7 +348,12 @@ export async function saveWorkingMap(
 ): Promise<(CanvasSnapshot & { id: string }) | null> {
   const snapshot = captureWorkingSnapshot(mapId, activeTheme);
   if (!canSaveWorkingSnapshot(snapshot)) return null;
-  return enqueueMapSave(snapshot);
+  try {
+    return await enqueueMapSave(snapshot);
+  } catch (error) {
+    if (noteForeignMapConflict(mapId, error)) return null;
+    throw error;
+  }
 }
 
 export async function saveLeavingMap(
@@ -341,8 +379,10 @@ export async function saveLeavingMap(
   try {
     await enqueueMapSave(snapshot);
   } catch (error) {
-    if (!(error instanceof StaleMapSaveError)) {
-      toast.error("Failed to save map");
+    if (!noteForeignMapConflict(mapId, error)) {
+      if (!(error instanceof StaleMapSaveError)) {
+        toast.error("Failed to save map");
+      }
     }
   } finally {
     releaseVaultKeys();
@@ -395,7 +435,7 @@ async function prepareExitSaveNow(
   mapId: string,
   activeTheme?: string
 ): Promise<void> {
-  if (!mapId) return;
+  if (!mapId || isMapSaveConflicted(mapId)) return;
   const snapshot = captureWorkingSnapshot(mapId, activeTheme);
   if (!canSaveWorkingSnapshot(snapshot) || !isWorkingMapDirty(mapId, activeTheme)) {
     if (pendingExit?.mapId === mapId) pendingExit = null;
@@ -442,6 +482,10 @@ export async function flushExitSave(
   activeTheme?: string
 ): Promise<void> {
   if (!mapId) return;
+  if (isMapSaveConflicted(mapId)) {
+    noteForeignMapConflict(mapId, new StaleMapSaveError("elsewhere"));
+    return;
+  }
   if (exitFlush) return exitFlush;
 
   const snapshot = captureWorkingSnapshot(mapId, activeTheme);
@@ -480,8 +524,10 @@ export async function flushExitSave(
       lastSavedFingerprint.set(mapId, fingerprint);
       if (pendingExit?.mapId === mapId) pendingExit = null;
     } catch (error) {
-      if (!(error instanceof StaleMapSaveError)) {
-        toast.error("Failed to save map");
+      if (!noteForeignMapConflict(mapId, error)) {
+        if (!(error instanceof StaleMapSaveError)) {
+          toast.error("Failed to save map");
+        }
       }
     } finally {
       releaseVaultKeys();

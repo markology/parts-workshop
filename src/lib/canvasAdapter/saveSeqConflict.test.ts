@@ -77,6 +77,32 @@ describe("map save numbers across tabs and queued saves", () => {
     vi.unstubAllGlobals();
   });
 
+  it("does not let a tab that fell behind overwrite the newer map by retrying", async () => {
+    serverSeq = 2;
+
+    await expect(saveCanvasMap(MAP_ID, snapshot("behind"))).rejects.toBeInstanceOf(
+      StaleMapSaveError
+    );
+    await saveCanvasMap(MAP_ID, snapshot("behind-again")).catch(() => undefined);
+    await saveCanvasMap(MAP_ID, snapshot("behind-again-2")).catch(() => undefined);
+
+    expect(serverSeq).toBe(2);
+    expect(accepted).toEqual([]);
+  });
+
+  it("drops this tab's own older save quietly and still accepts a later save", async () => {
+    const olderSeq = claimSaveSeq(MAP_ID);
+    const newerSeq = claimSaveSeq(MAP_ID);
+    await saveCanvasMap(MAP_ID, snapshot("newer-own"), undefined, newerSeq);
+    await expect(
+      saveCanvasMap(MAP_ID, snapshot("older-own"), undefined, olderSeq)
+    ).rejects.toMatchObject({ reason: "superseded" });
+
+    expect(serverSeq).toBe(newerSeq);
+    await saveCanvasMap(MAP_ID, snapshot("after-own"));
+    expect(accepted.at(-1)).toBeGreaterThan(newerSeq);
+  });
+
   it("keeps an older queued snapshot from taking a newer save number", async () => {
     const olderSnapshot = snapshot("older");
     const olderSeq = claimSaveSeq(MAP_ID);

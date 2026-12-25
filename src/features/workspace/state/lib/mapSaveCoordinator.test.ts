@@ -16,8 +16,19 @@ import {
   setExitSaveImplForTests,
   setMapSaveImplForTests,
   waitForMapSave,
+  MAP_CHANGED_ELSEWHERE,
 } from "./mapSaveCoordinator";
-import { keepaliveFits, KEEPALIVE_BODY_LIMIT } from "@/lib/canvasAdapter/client";
+import {
+  keepaliveFits,
+  KEEPALIVE_BODY_LIMIT,
+  clearCanvasAdapterMemory,
+  StaleMapSaveError,
+} from "@/lib/canvasAdapter/client";
+import { toast } from "react-hot-toast";
+
+vi.mock("react-hot-toast", () => ({
+  toast: { error: vi.fn(), success: vi.fn() },
+}));
 import { clearLiveCanvas, publishLiveCanvas } from "./liveCanvas";
 import type { WorkshopNode } from "@/features/workspace/types/Nodes";
 
@@ -52,7 +63,9 @@ describe("saving a map when leaving it", () => {
   beforeEach(() => {
     saved.length = 0;
     resetMapSaveCoordinatorForTests();
+    clearCanvasAdapterMemory();
     clearLiveCanvas();
+    vi.mocked(toast.error).mockClear();
     useWorkingStore.getState().setState({
       mapId: "",
       nodes: [],
@@ -503,6 +516,36 @@ describe("saving a map when leaving it", () => {
     await inFlight;
 
     expect(sent).toEqual(["part-1,part-2,part-3"]);
+  });
+
+  it("toasts once and stops saving after another tab changed the map", async () => {
+    let saves = 0;
+    setMapSaveImplForTests(async () => {
+      saves += 1;
+      throw new StaleMapSaveError("elsewhere");
+    });
+    setExitSaveImplForTests(
+      async () => ({ body: "encrypted", bytes: 16, keepalive: true }),
+      async () => {
+        saves += 1;
+        throw new StaleMapSaveError("elsewhere");
+      }
+    );
+
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    await saveWorkingMap(MAP_A);
+    publishLiveCanvas(
+      MAP_A,
+      [part("part-1", "Critic"), part("part-2", "New"), part("part-3", "Again")],
+      []
+    );
+    await saveWorkingMap(MAP_A);
+    await flushExitSave(MAP_A);
+
+    expect(saves).toBe(1);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith(MAP_CHANGED_ELSEWHERE);
   });
 
   it("sends an oversize exit body without keepalive and records the limit", async () => {
