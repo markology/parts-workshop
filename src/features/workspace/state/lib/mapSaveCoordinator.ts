@@ -293,12 +293,14 @@ export function queueCanvasSave(
   }
 
   const saveSeq = claimSaveSeq(mapId);
-  return chainMapSave(mapId, () => saveImpl(mapId, snapshot, saveSeq)).catch(
-    (error) => {
+  return chainMapSave(mapId, async () => {
+    try {
+      return await saveImpl(mapId, snapshot, saveSeq);
+    } catch (error) {
       noteForeignMapConflict(mapId, error);
       throw error;
     }
-  );
+  });
 }
 
 export function enqueueMapSave(
@@ -315,30 +317,35 @@ export function enqueueMapSave(
   }
   const saveSeq = claimSaveSeq(mapId);
   return chainMapSave(mapId, async () => {
-    const saved = await saveImpl(
-      mapId,
-      {
-        title: snapshot.title,
-        nodes: snapshot.nodes,
-        edges: snapshot.edges,
-        sidebarImpressions: snapshot.sidebarImpressions,
-        workspaceBgColor: snapshot.workspaceBgColor,
-        activeTheme: snapshot.activeTheme,
-      },
-      saveSeq
-    );
-    applySavedMapToStore(mapId, saved, snapshot.nodes);
-    lastSavedFingerprint.set(
-      mapId,
-      fingerprintMapSnapshot({
-        nodes: saved.nodes as WorkshopNode[],
-        edges: (saved.edges ?? snapshot.edges) as Edge[],
-        sidebarImpressions:
-          saved.sidebarImpressions ?? snapshot.sidebarImpressions,
-        workspaceBgColor: saved.workspaceBgColor ?? snapshot.workspaceBgColor,
-      })
-    );
-    return saved;
+    try {
+      const saved = await saveImpl(
+        mapId,
+        {
+          title: snapshot.title,
+          nodes: snapshot.nodes,
+          edges: snapshot.edges,
+          sidebarImpressions: snapshot.sidebarImpressions,
+          workspaceBgColor: snapshot.workspaceBgColor,
+          activeTheme: snapshot.activeTheme,
+        },
+        saveSeq
+      );
+      applySavedMapToStore(mapId, saved, snapshot.nodes);
+      lastSavedFingerprint.set(
+        mapId,
+        fingerprintMapSnapshot({
+          nodes: saved.nodes as WorkshopNode[],
+          edges: (saved.edges ?? snapshot.edges) as Edge[],
+          sidebarImpressions:
+            saved.sidebarImpressions ?? snapshot.sidebarImpressions,
+          workspaceBgColor: saved.workspaceBgColor ?? snapshot.workspaceBgColor,
+        })
+      );
+      return saved;
+    } catch (error) {
+      noteForeignMapConflict(mapId, error);
+      throw error;
+    }
   });
 }
 
@@ -492,7 +499,10 @@ export async function flushExitSave(
   if (!canSaveWorkingSnapshot(first)) return;
   if (!isWorkingMapDirty(mapId, activeTheme)) return;
 
-  exitFlush = (async () => {
+  // A later number must not leave this tab until the earlier save has answered.
+  // Otherwise a tab that is behind can pass the server while its first refusal
+  // is still in flight, and its older map replaces the newer one.
+  exitFlush = chainMapSave(mapId, async () => {
     holdVaultKeys();
     try {
       while (isWorkingMapDirty(mapId, activeTheme) && !isMapSaveConflicted(mapId)) {
@@ -536,7 +546,7 @@ export async function flushExitSave(
     } finally {
       releaseVaultKeys();
     }
-  })().finally(() => {
+  }).finally(() => {
     exitFlush = null;
   });
 

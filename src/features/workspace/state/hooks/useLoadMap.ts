@@ -1,6 +1,10 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { loadCanvasMap, rememberSaveSeq } from "@/lib/canvasAdapter/client";
+import {
+  isMapSaveConflicted,
+  loadCanvasMap,
+  rememberSaveSeq,
+} from "@/lib/canvasAdapter/client";
 import {
   isWorkingMapDirty,
   rememberLoadedMap,
@@ -49,14 +53,22 @@ export const useLoadMap = (mapId: string) => {
     const timers = CATCH_UP_MS.map((delay) =>
       window.setTimeout(() => {
         void (async () => {
-          if (cancelled || isWorkingMapDirty(mapId)) return;
+          if (cancelled || isWorkingMapDirty(mapId) || isMapSaveConflicted(mapId)) {
+            return;
+          }
           const store = useWorkingStore.getState();
           if (!store.hydrated || store.mapId !== mapId) return;
           try {
             const map = styleMap(
               await loadCanvasMap(mapId, { rememberSeq: false })
             );
-            if (cancelled || isWorkingMapDirty(mapId)) return;
+            if (
+              cancelled ||
+              isWorkingMapDirty(mapId) ||
+              isMapSaveConflicted(mapId)
+            ) {
+              return;
+            }
             if (typeof map.saveSeq !== "number" || map.saveSeq <= seenSeq) return;
             const current = useWorkingStore.getState();
             if (!current.hydrated || current.mapId !== mapId) return;

@@ -511,11 +511,52 @@ describe("saving a map when leaving it", () => {
       [part("part-1", "Critic"), part("part-2", "New"), part("part-3", "Later")],
       []
     );
-    await flushExitSave(MAP_A);
+    const exit = flushExitSave(MAP_A);
     release?.();
     await inFlight;
+    await exit;
 
     expect(sent).toEqual(["part-1,part-2,part-3"]);
+  });
+
+  it("does not send a later exit save until an earlier save is refused", async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sent: string[] = [];
+    setMapSaveImplForTests(async () => {
+      await gate;
+      throw new StaleMapSaveError("elsewhere");
+    });
+    setExitSaveImplForTests(
+      async (_mapId, snapshot) => ({
+        body: snapshot.nodes.map((node) => node.id).join(","),
+        bytes: 32,
+        keepalive: true,
+      }),
+      async (_mapId, body) => {
+        sent.push(body);
+      }
+    );
+
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    const inFlight = saveWorkingMap(MAP_A);
+    publishLiveCanvas(
+      MAP_A,
+      [part("part-1", "Critic"), part("part-2", "New"), part("part-3", "Later")],
+      []
+    );
+    const exit = flushExitSave(MAP_A);
+    await Promise.resolve();
+    expect(sent).toEqual([]);
+    release?.();
+    await inFlight;
+    await exit;
+
+    expect(sent).toEqual([]);
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
   it("toasts once and stops saving after another tab changed the map", async () => {
