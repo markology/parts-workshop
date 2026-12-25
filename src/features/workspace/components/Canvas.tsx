@@ -12,15 +12,13 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import { useAutoSave } from "../state/hooks/useAutoSave";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { useWorkingStore } from "../state/stores/useWorkingStore";
 import { Paintbrush } from "lucide-react";
 import { useTheme } from "@/features/workspace/hooks/useTheme";
 import { useThemeContext } from "@/state/context/ThemeContext";
 import { ActiveTheme, getTheme } from "@/features/workspace/constants/theme";
-import { useSaveMap } from "../state/hooks/useSaveMap";
-import { saveCanvasMap } from "@/lib/canvasAdapter/client";
+import { queueCanvasSave } from "../state/lib/mapSaveCoordinator";
 import { useUIStore } from "../state/stores/UI";
 
 const Workspace = () => {
@@ -40,10 +38,6 @@ const Workspace = () => {
   const colorPickerRef = useRef<HTMLDivElement>(null);
   const colorButtonRef = useRef<HTMLButtonElement>(null);
   const hasDispatchedDragClose = useRef(false);
-  const saveMap = useSaveMap();
-  // Call auto-save inside ReactFlow context
-  useAutoSave();
-
   // Tooltip state for invalid connections
   const [connectionTooltip, setConnectionTooltip] = useState<{
     show: boolean;
@@ -394,7 +388,7 @@ const Workspace = () => {
                           );
 
                           try {
-                            const result = await saveCanvasMap(mapId, savePayload);
+                            const result = await queueCanvasSave(mapId, savePayload);
                             console.log(
                               `[Canvas] Workspace theme saved successfully:`,
                               {

@@ -28,7 +28,8 @@ import { useFlowNodesContext } from "../state/FlowNodesContext";
 import { useThemeContext } from "@/state/context/ThemeContext";
 import { useTheme } from "@/features/workspace/hooks/useTheme";
 import type { ActiveTheme } from "@/features/workspace/constants/theme";
-import { saveCanvasMap } from "@/lib/canvasAdapter/client";
+import { useSaveMapOnLeave } from "../state/hooks/useSaveMapOnLeave";
+import { queueCanvasSave } from "../state/lib/mapSaveCoordinator";
 import { usePathname } from "next/navigation";
 // import TourOverlay from "./TourOverlay";
 
@@ -352,6 +353,7 @@ export default function CanvasClient({
   const previousActiveThemeRef = useRef<ActiveTheme | null>(null);
   const workspaceThemeAppliedRef = useRef(false);
   const lastAppliedMapIdRef = useRef<string | null>(null);
+  const hydratedMapIdRef = useRef<string | null>(null);
   const isInWorkspaceRef = useRef(true);
   const prevPathnameRef = useRef<string | null>(null);
   const isRestoringThemeRef = useRef(false);
@@ -408,6 +410,15 @@ export default function CanvasClient({
 
   useEffect(() => {
     if (data && typeof data === "object" && "id" in data) {
+      const store = useWorkingStore.getState();
+      if (
+        hydratedMapIdRef.current === data.id &&
+        store.mapId === data.id &&
+        store.hydrated
+      ) {
+        return;
+      }
+
       const normalizedSidebarImpressions = normalizeSidebarImpressions(
         data.sidebarImpressions
       );
@@ -503,7 +514,7 @@ export default function CanvasClient({
                 `[CanvasClient] Saving default workspace theme:`,
                 savePayload
               );
-              const result = await saveCanvasMap(data.id, savePayload);
+              const result = await queueCanvasSave(data.id, savePayload);
               console.log(`[CanvasClient] Default workspace theme saved:`, {
                 workspaceThemeToUse,
                 result,
@@ -529,6 +540,7 @@ export default function CanvasClient({
         console.log(`[CanvasClient] Skipping theme apply (not a new map)`);
       }
 
+      hydratedMapIdRef.current = data.id;
       setHydrated(true); // ✅ only now render FlowNodesProvider
     }
   }, [data, mapId]); // Added mapId dependency to ensure re-hydration on map change
@@ -606,10 +618,14 @@ export default function CanvasClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Only run cleanup on actual component unmount
 
+  // React runs these cleanups in declaration order, so snapshot and save first.
+  useSaveMapOnLeave(mapId);
+
   // Cleanup effect to clear store when component unmounts or mapId changes
   useEffect(() => {
     return () => {
       // Clear the store when leaving this map to prevent data leakage
+      hydratedMapIdRef.current = null;
       useWorkingStore.getState().setState({
         mapId: "",
         nodes: [],

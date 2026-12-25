@@ -24,7 +24,7 @@ import {
   wrapMasterKeyWithRecoveryKey,
   unwrapMasterKeyWithRecoveryKey,
 } from "./recovery";
-import { setMasterKey, clearKeys } from "./keyHolder";
+import { setMasterKey, clearKeys, cancelDeferredClearKeys } from "./keyHolder";
 
 export type VaultUpgradePrepared = {
   recoveryKey: string;
@@ -176,4 +176,4 @@ export async function copyText(text: string): Promise<void> {
   throw new Error("Clipboard is not available");
 }
 
-export { clearKeys, exportMasterKeyToBase64, generateMasterKey, setMasterKey };
+export { cancelDeferredClearKeys, clearKeys, exportMasterKeyToBase64, generateMasterKey, setMasterKey };
