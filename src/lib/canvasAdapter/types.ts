@@ -64,6 +64,8 @@ export type EncryptedCanvasWrite = {
   nodes: EncryptedNodeRecord[];
   edges: EncryptedEdgeRecord[];
   parts: EncryptedPartRecord[];
+  /** Monotonic client save number. Older numbers must not replace newer ones. */
+  saveSeq?: number;
 };
 
 export type EncryptedCanvasRead = {
@@ -73,6 +75,7 @@ export type EncryptedCanvasRead = {
   iv: string | null;
   keyVersion: number | null;
   schemaVersion: number;
+  saveSeq: number;
   createdAt: Date | string;
   updatedAt: Date | string;
   isSample: boolean;

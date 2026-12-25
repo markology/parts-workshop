@@ -7,6 +7,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import {
   CanvasPayloadValidationError,
   persistEncryptedCanvas,
+  StaleCanvasSaveError,
 } from "@/lib/canvasAdapter/server";
 import type { EncryptedCanvasWrite } from "@/lib/canvasAdapter/types";
 import { DalAuthorizationError, DalNotFoundError } from "@/lib/dal/errors";
@@ -70,6 +71,9 @@ export default async function handler(
       }
       if (err instanceof CanvasPayloadValidationError) {
         return res.status(400).json({ error: err.message });
+      }
+      if (err instanceof StaleCanvasSaveError) {
+        return res.status(409).json({ error: "Stale map save" });
       }
       console.error("Encrypted save error");
       res.status(500).json({ error: "Save failed" });

@@ -22,6 +22,13 @@ export class CanvasPayloadValidationError extends Error {
   }
 }
 
+export class StaleCanvasSaveError extends Error {
+  constructor() {
+    super("A newer map save already landed");
+    this.name = "StaleCanvasSaveError";
+  }
+}
+
 function asSnapshotFromLegacy(map: {
   title: string;
   nodes: Prisma.JsonValue;
@@ -86,6 +93,7 @@ export async function loadEncryptedCanvas(
     iv: map.iv,
     keyVersion: map.keyVersion,
     schemaVersion: map.schemaVersion,
+    saveSeq: map.saveSeq,
     createdAt: map.createdAt,
     updatedAt: map.updatedAt,
     isSample: map.isSample,
@@ -214,6 +222,17 @@ export async function persistEncryptedCanvas(
   }
 
   await db.$transaction(async (tx) => {
+    const saveSeq = payload.saveSeq;
+    if (typeof saveSeq === "number" && Number.isInteger(saveSeq) && saveSeq > 0) {
+      const claimed = await tx.map.updateMany({
+        where: { id: mapId, saveSeq: { lt: saveSeq } },
+        data: { saveSeq },
+      });
+      if (claimed.count !== 1) {
+        throw new StaleCanvasSaveError();
+      }
+    }
+
     await tx.edge.deleteMany({ where: { mapId } });
     await tx.node.deleteMany({ where: { mapId } });
 
