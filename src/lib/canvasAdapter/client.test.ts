@@ -67,6 +67,7 @@ describe("Canvas Adapter wrappedMapKey cache", () => {
       iv: encrypted.map.iv,
       keyVersion: encrypted.map.keyVersion,
       schemaVersion: encrypted.map.schemaVersion,
+      saveSeq: 0,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       isSample: false,

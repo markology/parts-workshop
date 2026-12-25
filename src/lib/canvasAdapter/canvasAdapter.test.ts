@@ -20,6 +20,7 @@ import {
   createEncryptedMap,
   loadEncryptedCanvas,
   persistEncryptedCanvas,
+  StaleCanvasSaveError,
 } from "./server";
 import type { CanvasSnapshot } from "./types";
 import { dbPartId } from "./ids";
@@ -504,5 +505,26 @@ describe("Canvas payload validation", () => {
         nodes: encrypted.nodes.map((node) => ({ ...node, canvasId: "" })),
       })
     ).rejects.toBeInstanceOf(CanvasPayloadValidationError);
+  });
+
+  it("keeps the newer save when an older save finishes last", async () => {
+    const snapshot = sampleSnapshot();
+    const { encrypted } = await encryptForOwner(snapshot);
+    const created = await createEncryptedMap(db, ownerId, encrypted);
+
+    await persistEncryptedCanvas(db, ownerId, created.id, {
+      ...encrypted,
+      saveSeq: 2,
+    });
+    await expect(
+      persistEncryptedCanvas(db, ownerId, created.id, {
+        ...encrypted,
+        saveSeq: 1,
+      })
+    ).rejects.toBeInstanceOf(StaleCanvasSaveError);
+
+    const loaded = await loadEncryptedCanvas(db, ownerId, created.id);
+    expect(loaded.saveSeq).toBe(2);
+    expect(loaded.ciphertext).toBe(encrypted.map.ciphertext);
   });
 });
