@@ -5,8 +5,6 @@ import { useSaveMap } from "./useSaveMap";
 import { useWorkingStore } from "../stores/useWorkingStore";
 import { useThemeContext } from "@/state/context/ThemeContext";
 import {
-  captureWorkingSnapshot,
-  fingerprintMapSnapshot,
   flushExitSave,
   isWorkingMapDirty,
   prepareExitSave,
@@ -15,7 +13,7 @@ import {
 import { subscribeLiveCanvas } from "../lib/liveCanvas";
 
 const QUIET_SAVE_MS = 1500;
-const EXIT_PREPARE_MS = 0;
+const EXIT_PREPARE_MS = 250;
 
 
 function canvasIsBusy(): boolean {
@@ -70,13 +68,14 @@ export const useAutoSave = () => {
 
       if (prepareTimer) clearTimeout(prepareTimer);
       const prepare = () => {
+        if (pointerDown || canvasIsBusy()) {
+          prepareTimer = setTimeout(prepare, EXIT_PREPARE_MS);
+          return;
+        }
         const current = useWorkingStore.getState().mapId;
         if (current) void prepareExitSave(current, activeThemeRef.current);
       };
-      if (EXIT_PREPARE_MS === 0) prepare();
-      else {
-        prepareTimer = setTimeout(prepare, EXIT_PREPARE_MS);
-      }
+      prepareTimer = setTimeout(prepare, EXIT_PREPARE_MS);
 
       if (quietTimer) clearTimeout(quietTimer);
       quietTimer = setTimeout(() => {
@@ -106,18 +105,6 @@ export const useAutoSave = () => {
       pointerDown = false;
       schedule();
     };
-    let seenFingerprint = "";
-    const poll = window.setInterval(() => {
-      const { mapId } = useWorkingStore.getState();
-      if (!mapId) return;
-      const fingerprint = fingerprintMapSnapshot(
-        captureWorkingSnapshot(mapId, activeThemeRef.current)
-      );
-      if (fingerprint === seenFingerprint) return;
-      seenFingerprint = fingerprint;
-      schedule();
-    }, 100);
-
     window.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", onPointerUp);
@@ -125,7 +112,6 @@ export const useAutoSave = () => {
     return () => {
       unsubscribe();
       unsubscribeLive();
-      window.clearInterval(poll);
       if (quietTimer) clearTimeout(quietTimer);
       if (prepareTimer) clearTimeout(prepareTimer);
       window.removeEventListener("pointerdown", onPointerDown);
