@@ -488,41 +488,45 @@ export async function flushExitSave(
   }
   if (exitFlush) return exitFlush;
 
-  const snapshot = captureWorkingSnapshot(mapId, activeTheme);
-  if (!canSaveWorkingSnapshot(snapshot)) return;
+  const first = captureWorkingSnapshot(mapId, activeTheme);
+  if (!canSaveWorkingSnapshot(first)) return;
   if (!isWorkingMapDirty(mapId, activeTheme)) return;
 
-  const fingerprint = fingerprintMapSnapshot(snapshot);
   exitFlush = (async () => {
     holdVaultKeys();
     try {
-      let body: string;
-      let bytes: number;
-      let keepalive: boolean;
-      if (
-        pendingExit &&
-        pendingExit.mapId === mapId &&
-        pendingExit.fingerprint === fingerprint
-      ) {
-        body = pendingExit.body;
-        bytes = pendingExit.bytes;
-        keepalive = pendingExit.keepalive;
-      } else {
-        const saveSeq = claimSaveSeq(mapId);
-        const encrypted = await exitEncrypt(mapId, snapshotPayload(snapshot));
-        const stamped = stampExitBody(encrypted, saveSeq);
-        body = stamped.body;
-        bytes = stamped.bytes;
-        keepalive = stamped.keepalive;
+      while (isWorkingMapDirty(mapId, activeTheme) && !isMapSaveConflicted(mapId)) {
+        const snapshot = captureWorkingSnapshot(mapId, activeTheme);
+        if (!canSaveWorkingSnapshot(snapshot)) break;
+        const fingerprint = fingerprintMapSnapshot(snapshot);
+        let body: string;
+        let bytes: number;
+        let keepalive: boolean;
+        if (
+          pendingExit &&
+          pendingExit.mapId === mapId &&
+          pendingExit.fingerprint === fingerprint
+        ) {
+          body = pendingExit.body;
+          bytes = pendingExit.bytes;
+          keepalive = pendingExit.keepalive;
+        } else {
+          const saveSeq = claimSaveSeq(mapId);
+          const encrypted = await exitEncrypt(mapId, snapshotPayload(snapshot));
+          const stamped = stampExitBody(encrypted, saveSeq);
+          body = stamped.body;
+          bytes = stamped.bytes;
+          keepalive = stamped.keepalive;
+        }
+
+        lastExitNote = keepalive
+          ? null
+          : `Exit save body was ${bytes} bytes, over the 64 KiB keepalive limit, so it was sent without keepalive.`;
+
+        await exitSend(mapId, body, keepalive);
+        lastSavedFingerprint.set(mapId, fingerprint);
+        if (pendingExit?.mapId === mapId) pendingExit = null;
       }
-
-      lastExitNote = keepalive
-        ? null
-        : `Exit save body was ${bytes} bytes, over the 64 KiB keepalive limit, so it was sent without keepalive.`;
-
-      await exitSend(mapId, body, keepalive);
-      lastSavedFingerprint.set(mapId, fingerprint);
-      if (pendingExit?.mapId === mapId) pendingExit = null;
     } catch (error) {
       if (!noteForeignMapConflict(mapId, error)) {
         if (!(error instanceof StaleMapSaveError)) {

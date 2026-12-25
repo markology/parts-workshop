@@ -548,6 +548,40 @@ describe("saving a map when leaving it", () => {
     expect(toast.error).toHaveBeenCalledWith(MAP_CHANGED_ELSEWHERE);
   });
 
+  it("sends again when the map changes during an in-flight exit save", async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sent: string[] = [];
+    setExitSaveImplForTests(
+      async (_mapId, snapshot) => ({
+        body: snapshot.nodes.map((node) => node.id).join(","),
+        bytes: 32,
+        keepalive: true,
+      }),
+      async (_mapId, body) => {
+        sent.push(body);
+        if (sent.length === 1) await gate;
+      }
+    );
+
+    hydrate(MAP_A, [part("part-1", "Critic")]);
+    publishLiveCanvas(MAP_A, [part("part-1", "Critic"), part("part-2", "New")], []);
+    const first = flushExitSave(MAP_A);
+    await vi.waitFor(() => expect(sent).toEqual(["part-1,part-2"]));
+    publishLiveCanvas(
+      MAP_A,
+      [part("part-1", "Critic"), part("part-2", "New"), part("part-3", "Later")],
+      []
+    );
+    const second = flushExitSave(MAP_A);
+    release?.();
+    await Promise.all([first, second]);
+
+    expect(sent).toEqual(["part-1,part-2", "part-1,part-2,part-3"]);
+  });
+
   it("sends an oversize exit body without keepalive and records the limit", async () => {
     const sent: boolean[] = [];
     setExitSaveImplForTests(
