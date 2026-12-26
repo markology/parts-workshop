@@ -10,7 +10,6 @@ import { Handle, Position, useReactFlow } from "@xyflow/react";
 import { MessageCircleWarning, Trash2, BookOpen, Check, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import detachImpressionFromPart from "../../../state/updaters/detachImpressionFromPart";
-import { TENSION_AI_SESSION_OPTIONS } from "@/features/workspace/utils/aiSessionJournal";
 
 const TensionNode = ({
   connectedNodes,
@@ -44,9 +43,7 @@ const TensionNode = ({
   const { setJournalTarget } = useJournalStore();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState<string>("");
-  const [showAiMenu, setShowAiMenu] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const aiMenuRef = useRef<HTMLDivElement>(null);
 
   const tensionTitle = connectedNodes.reduce(
     (acc, connectedNode) =>
@@ -98,30 +95,6 @@ const TensionNode = ({
     };
   }, [editingId, editValue, handleSave]);
 
-  useEffect(() => {
-    if (!showAiMenu) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      if (
-        aiMenuRef.current &&
-        !aiMenuRef.current.contains(event.target as Node)
-      ) {
-        setShowAiMenu(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setShowAiMenu(false);
-      }
-    };
-    document.addEventListener("pointerdown", handlePointerDown, true);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown, true);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [showAiMenu]);
-
-
   return (
     <>
       <div
@@ -142,7 +115,7 @@ const TensionNode = ({
               Tension
             </span>
 
-            <div className="relative flex items-center gap-2" ref={aiMenuRef}>
+            <div className="relative flex items-center gap-2">
               <button
                 onClick={() =>
                   setJournalTarget({
@@ -168,7 +141,13 @@ const TensionNode = ({
                 type="button"
                 onClick={(event) => {
                   event.stopPropagation();
-                  setShowAiMenu((open) => !open);
+                  setJournalTarget({
+                    type: "node",
+                    nodeId: id,
+                    nodeType: "tension",
+                    title: tensionTitle,
+                    startAiSessionStarter: true,
+                  });
                 }}
                 className="journal-icon-button nodrag nopan inline-flex h-9 w-9 items-center justify-center rounded-lg transition-all shadow-sm border-none border-t-[var(--theme-tension-node-bg-top)] theme-dark:shadow-[rgb(0 0 0 / 20%) 0px 2px 4px] theme-light:text-[var(--theme-tension-node-pill-text)] theme-dark:bg-[rgba(168,85,247,0.2)] theme-light:bg-white hover:scale-110"
                 style={{ pointerEvents: "all" }}
@@ -179,43 +158,9 @@ const TensionNode = ({
                   e.currentTarget.style.backgroundImage = 'none';
                 }}
                 title="Start AI session"
-                aria-haspopup="menu"
-                aria-expanded={showAiMenu}
               >
                 <Sparkles size={16} />
               </button>
-              {showAiMenu && (
-                <div
-                  role="menu"
-                  className="nodrag nopan absolute right-0 top-full z-50 mt-2 min-w-[220px] overflow-hidden rounded-xl border shadow-lg border-[var(--theme-border)] bg-[var(--theme-card)]"
-                  style={{ pointerEvents: "all" }}
-                >
-                  {TENSION_AI_SESSION_OPTIONS.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      role="menuitem"
-                      className="block w-full px-3 py-2 text-left text-sm transition-colors text-[var(--theme-text-primary)] hover:bg-[var(--theme-journal-entry-card-hover-bg)]"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setShowAiMenu(false);
-                        setJournalTarget({
-                          type: "node",
-                          nodeId: id,
-                          nodeType: "tension",
-                          title: tensionTitle,
-                          startAiSession: {
-                            optionId: option.id,
-                            title: option.title,
-                          },
-                        });
-                      }}
-                    >
-                      {option.title}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
 

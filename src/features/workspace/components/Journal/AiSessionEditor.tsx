@@ -13,11 +13,13 @@ import {
 interface AiSessionEditorProps {
   content: string | null;
   onContentChange: (data: { json: string; text: string }) => void;
+  distractionFree?: boolean;
 }
 
 export default function AiSessionEditor({
   content,
   onContentChange,
+  distractionFree = false,
 }: AiSessionEditorProps) {
   const theme = useTheme();
   const [draft, setDraft] = useState("");
@@ -54,23 +56,25 @@ export default function AiSessionEditor({
       className="flex h-full min-h-[420px] flex-col"
       style={{ backgroundColor: theme.card }}
     >
-      <div className="border-b px-5 py-4" style={{ borderColor: theme.border }}>
-        <p
-          className="text-[11px] font-semibold uppercase tracking-[0.28em]"
-          style={{ color: theme.textMuted }}
-        >
-          AI session
-        </p>
-        <h3
-          className="mt-1 text-lg font-semibold"
-          style={{ color: theme.textPrimary }}
-        >
-          {session.title}
-        </h3>
-        <p className="mt-2 text-xs" style={{ color: theme.textMuted }}>
-          Stubbed session. No AI provider is connected yet.
-        </p>
-      </div>
+      {!distractionFree && (
+        <div className="border-b px-5 py-4" style={{ borderColor: theme.border }}>
+          <p
+            className="text-[11px] font-semibold uppercase tracking-[0.28em]"
+            style={{ color: theme.textMuted }}
+          >
+            AI session
+          </p>
+          <h3
+            className="mt-1 text-lg font-semibold"
+            style={{ color: theme.textPrimary }}
+          >
+            {session.title}
+          </h3>
+          <p className="mt-2 text-xs" style={{ color: theme.textMuted }}>
+            Stubbed session. No AI provider is connected yet.
+          </p>
+        </div>
+      )}
 
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
         {session.messages.map((message) => {

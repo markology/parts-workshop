@@ -10,6 +10,7 @@ type JournalTarget =
       nodeType: ImpressionType | "part" | "tension" | "interaction";
       title: string;
       startAiSession?: StartAiSessionIntent;
+      startAiSessionStarter?: boolean;
     };
 
 type JournalStore = {

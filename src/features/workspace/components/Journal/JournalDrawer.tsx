@@ -20,6 +20,7 @@ import { useTheme } from "@/features/workspace/hooks/useTheme";
 import DeleteConfirmModal from "./components/DeleteConfirmModal";
 import SaveBeforeCloseModal from "./components/SaveBeforeCloseModal";
 import ModeSelection from "./components/ModeSelection";
+import AiSessionStarter from "./components/AiSessionStarter";
 import ContextPanel from "./components/ContextPanel";
 import HistoryPanel from "./components/HistoryPanel";
 import { useJournalDrawer } from "./hooks/useJournalDrawer";
@@ -65,6 +66,8 @@ export default function JournalDrawer(
     setShowLeftPanel,
     journalMode,
     showJournalModeSelection,
+    showAiSessionStarter,
+    showAiSession,
     isStartingNewEntry,
     distractionFree,
     setDistractionFree,
@@ -87,6 +90,9 @@ export default function JournalDrawer(
     handleSave,
     handleNewEntry,
     handleModeSelect,
+    handleBackToNewEntry,
+    handleStartAiSessionOption,
+    handleStartFreeformAiSession,
     handleSelectEntry,
     handleDeleteEntry,
     handleConfirmDeleteEntry,
@@ -101,8 +107,18 @@ export default function JournalDrawer(
     journalMode,
     activeEntryId,
     showJournalModeSelection,
+    showAiSessionStarter,
     isImpressionJournal: isImpressionJournal ?? false,
   });
+  const isAiDistractionFree = distractionFree && journalMode === "aiSession";
+  const isShowingJournalOptions =
+    drawerEditor === "modeSelection" || drawerEditor === "aiSessionStarter";
+  const optionsWidth =
+    drawerEditor === "modeSelection" && showAiSession
+      ? "960px"
+      : drawerEditor === "aiSessionStarter"
+        ? "720px"
+        : "700px";
 
   // ContextPanel and HistoryPanel are now separate components
 
@@ -183,10 +199,19 @@ export default function JournalDrawer(
         </div> */}
         {/* END TEMPORARY DEBUG */}
         <div
-          className="flex h-full flex-col overflow-hidden shadow-2xl"
+          className="relative flex h-full flex-col overflow-hidden shadow-2xl"
           style={{ backgroundColor: theme.modal }}
         >
-          {distractionFree ? (
+          {isAiDistractionFree ? (
+            <button
+              type="button"
+              onClick={() => void attemptClose()}
+              className="absolute right-4 top-4 z-10 rounded-full p-1.5 shadow-sm border-none text-[var(--theme-text-secondary)] border-t-[var(--theme-button-border-top)] theme-dark:shadow-[var(--theme-button-shadow)] bg-[var(--theme-sub-button)] hover:bg-[var(--theme-sub-button-hover)]"
+              title="Close"
+            >
+              <X size={18} />
+            </button>
+          ) : distractionFree ? (
             <>
               {/* Distraction-free header */}
               <header
@@ -202,11 +227,8 @@ export default function JournalDrawer(
                     className="flex items-center justify-end gap-2 w-full transition-all duration-300 ease-in-out"
                     style={{
                       maxWidth: (() => {
-                        const isShowingJournalOptions =
-                          showJournalModeSelection ||
-                          (journalMode === null && activeEntryId === null);
                         if (journalMode === "textThread") return "600px";
-                        return isShowingJournalOptions ? "700px" : "56rem";
+                        return isShowingJournalOptions ? optionsWidth : "56rem";
                       })(),
                     }}
                   >
@@ -282,10 +304,6 @@ export default function JournalDrawer(
                     className="flex items-center justify-between gap-3 w-full"
                     style={{
                       maxWidth: (() => {
-                        const isShowingJournalOptions =
-                          showJournalModeSelection ||
-                          (journalMode === null && activeEntryId === null);
-
                         if (journalMode === "textThread") {
                           return showLeftPanel
                             ? "calc(600px + 19.5rem)"
@@ -294,10 +312,10 @@ export default function JournalDrawer(
 
                         return showLeftPanel
                           ? isShowingJournalOptions
-                            ? "calc(700px + 19.5rem)"
+                            ? `calc(${optionsWidth} + 19.5rem)`
                             : "calc(56rem + 19.5rem)"
                           : isShowingJournalOptions
-                            ? "700px"
+                            ? optionsWidth
                             : "56rem";
                       })(),
                       transition: "max-width 300ms ease-in-out",
@@ -440,13 +458,9 @@ export default function JournalDrawer(
                 className={`relative flex items-start gap-6 w-full ${journalMode === "aiSession" ? "flex-col lg:flex-row" : ""} ${distractionFree ? "mx-auto h-full" : "h-full"}`}
                 style={{
                   maxWidth: (() => {
-                    const isShowingJournalOptions =
-                      showJournalModeSelection ||
-                      (journalMode === null && activeEntryId === null);
-
                     if (distractionFree) {
                       return isShowingJournalOptions
-                        ? "700px"
+                        ? optionsWidth
                         : journalMode === "textThread"
                           ? "600px"
                           : "56rem";
@@ -457,7 +471,9 @@ export default function JournalDrawer(
                     }
 
                     if (isShowingJournalOptions) {
-                      return showLeftPanel ? "calc(700px + 19.5rem)" : "700px";
+                      return showLeftPanel
+                        ? `calc(${optionsWidth} + 19.5rem)`
+                        : optionsWidth;
                     }
 
                     return showLeftPanel ? "calc(56rem + 19.5rem)" : "56rem";
@@ -726,20 +742,14 @@ export default function JournalDrawer(
                   className={`flex flex-col overflow-hidden flex-shrink-0 ${distractionFree ? "flex-1 gap-0" : "gap-6 transition-all duration-300 ease-in-out"} ${journalMode === "textThread" ? "shadow-sm" : ""}`}
                   style={{
                     width: (() => {
-                      const isShowingJournalOptions =
-                        showJournalModeSelection ||
-                        (journalMode === null && activeEntryId === null);
-                      if (journalMode === "textThread") return "600px";
+                      if (journalMode === "textThread") return "100%";
                       if (journalMode === "aiSession") return "100%";
-                      return isShowingJournalOptions ? "700px" : "56rem";
+                      return isShowingJournalOptions ? "100%" : "56rem";
                     })(),
                     maxWidth: (() => {
-                      const isShowingJournalOptions =
-                        showJournalModeSelection ||
-                        (journalMode === null && activeEntryId === null);
                       if (journalMode === "textThread") return "600px";
                       if (journalMode === "aiSession") return "56rem";
-                      return isShowingJournalOptions ? "700px" : "56rem";
+                      return isShowingJournalOptions ? optionsWidth : "56rem";
                     })(),
                     ...(distractionFree
                       ? {
@@ -774,12 +784,20 @@ export default function JournalDrawer(
                     {drawerEditor === "modeSelection" ? (
                       <ModeSelection
                         isImpressionJournal={isImpressionJournal ?? false}
+                        showAiSession={showAiSession}
                         onSelectMode={handleModeSelect}
+                      />
+                    ) : drawerEditor === "aiSessionStarter" ? (
+                      <AiSessionStarter
+                        onBackToNewEntry={handleBackToNewEntry}
+                        onSelectOption={handleStartAiSessionOption}
+                        onStartFreeform={handleStartFreeformAiSession}
                       />
                     ) : drawerEditor === "aiSession" ? (
                       <AiSessionEditor
                         content={journalDataJson}
                         onContentChange={setJournalData}
+                        distractionFree={distractionFree}
                       />
                     ) : drawerEditor === "textThread" ? (
                       <TextThreadEditor

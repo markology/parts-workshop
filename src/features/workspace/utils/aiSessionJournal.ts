@@ -1,21 +1,24 @@
 export const TENSION_AI_SESSION_OPTIONS = [
   {
-    id: "work-through-tension",
-    title: "Work through this tension",
+    id: "get-the-story",
+    title: "Get the story",
+    description: "Explore what each part is experiencing and protecting",
   },
   {
-    id: "see-what-each-part-protects",
-    title: "See what each part protects",
-  },
-  {
-    id: "find-common-ground",
-    title: "Find common ground",
-  },
-  {
-    id: "summarize-whats-here",
-    title: "Summarize what's here",
+    id: "work-toward-resolution",
+    title: "Work toward resolution",
+    description: "Find common ground and ease the tension",
   },
 ] as const;
+
+export const LEGACY_TENSION_AI_SESSION_OPTION_IDS = [
+  "work-through-tension",
+  "see-what-each-part-protects",
+  "find-common-ground",
+  "summarize-whats-here",
+] as const;
+
+export const FREEFORM_AI_SESSION_OPTION_ID = "freeform";
 
 export type TensionAiSessionOptionId =
   (typeof TENSION_AI_SESSION_OPTIONS)[number]["id"];
@@ -50,6 +53,10 @@ function newMessageId(): string {
 
 export function openingGuidePrompt(optionId: string, title: string): string {
   switch (optionId) {
+    case "get-the-story":
+      return "Let's get the story of this tension. What is each part experiencing, and what might it be protecting?";
+    case "work-toward-resolution":
+      return "Let's work toward resolution. Where might these parts find common ground?";
     case "work-through-tension":
       return "Let's work through this tension together. What feels most alive in it right now?";
     case "see-what-each-part-protects":
@@ -82,6 +89,35 @@ export function createAiSessionContent(
         role: "guide",
         text: openingGuidePrompt(intent.optionId, intent.title),
         timestamp: now.toISOString(),
+      },
+    ],
+  };
+}
+
+export function createFreeformAiSessionContent(
+  userText: string,
+  now = new Date()
+): AiSessionContent | null {
+  const trimmed = userText.trim();
+  if (!trimmed) return null;
+  const userTimestamp = now.toISOString();
+  const guideTimestamp = new Date(now.getTime() + 1).toISOString();
+  return {
+    kind: "aiSession",
+    optionId: FREEFORM_AI_SESSION_OPTION_ID,
+    title: "AI session",
+    messages: [
+      {
+        id: newMessageId(),
+        role: "user",
+        text: trimmed,
+        timestamp: userTimestamp,
+      },
+      {
+        id: newMessageId(),
+        role: "guide",
+        text: stubGuideReply(trimmed),
+        timestamp: guideTimestamp,
       },
     ],
   };
