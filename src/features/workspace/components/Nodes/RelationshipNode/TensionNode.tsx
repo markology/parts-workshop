@@ -100,7 +100,7 @@ const TensionNode = ({
 
   useEffect(() => {
     if (!showAiMenu) return;
-    const handlePointerDown = (event: MouseEvent) => {
+    const handlePointerDown = (event: PointerEvent) => {
       if (
         aiMenuRef.current &&
         !aiMenuRef.current.contains(event.target as Node)
@@ -108,9 +108,16 @@ const TensionNode = ({
         setShowAiMenu(false);
       }
     };
-    document.addEventListener("mousedown", handlePointerDown);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowAiMenu(false);
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown, true);
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("pointerdown", handlePointerDown, true);
+      document.removeEventListener("keydown", handleKeyDown);
     };
   }, [showAiMenu]);
 

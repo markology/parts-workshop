@@ -437,7 +437,7 @@ export default function JournalDrawer(
             >
               {/* Container wrapper for centering */}
               <div
-                className={`relative flex items-start gap-6 w-full ${distractionFree ? "mx-auto h-full" : "h-full"}`}
+                className={`relative flex items-start gap-6 w-full ${journalMode === "aiSession" ? "flex-col lg:flex-row" : ""} ${distractionFree ? "mx-auto h-full" : "h-full"}`}
                 style={{
                   maxWidth: (() => {
                     const isShowingJournalOptions =
@@ -595,7 +595,7 @@ export default function JournalDrawer(
                       </div>
                     </aside>
 
-                    <div className="block lg:hidden">
+                    <div className={`block lg:hidden ${journalMode === "aiSession" ? "w-full" : ""}`}>
                       <div className="mx-auto max-w-4xl rounded-2xl border shadow-sm border-[var(--theme-border)] bg-[var(--theme-card)]">
                         {/* Tab buttons for mobile */}
                         <div className="flex bg-[var(--theme-surface)]">

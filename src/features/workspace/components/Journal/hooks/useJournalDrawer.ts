@@ -240,7 +240,6 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       setShowJournalModeSelection(false);
       setIsStartingNewEntry(true);
       setLeftPanelTab("history");
-      setShowLeftPanel(true);
       return;
     }
 

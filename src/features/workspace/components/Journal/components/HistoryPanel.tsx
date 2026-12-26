@@ -269,7 +269,7 @@ export default function HistoryPanel({
                 {/* Header with dates and actions */}
                 <div className="flex items-start justify-between mb-3 gap-4">
                   <div className="flex-1 min-w-0 space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-xs min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs min-w-0 flex-wrap">
                       <Clock
                         className="w-3.5 h-3.5 flex-shrink-0"
                         style={{
@@ -291,7 +291,8 @@ export default function HistoryPanel({
                           : `${new Date(entry.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })} ${new Date(entry.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
                       </span>
                       <span
-                        className="rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap bg-[var(--theme-journal-entry-card-active-badge-bg)] text-[var(--theme-journal-entry-card-active-badge-color)]"
+                        className="text-[11px] font-medium whitespace-nowrap"
+                        style={{ color: theme.textMuted }}
                       >
                         {typeLabel}
                       </span>
