@@ -153,6 +153,7 @@ const TensionNode = ({
                   })
                 }
                 className="journal-icon-button inline-flex h-9 w-9 items-center justify-center rounded-lg transition-all shadow-sm border-none border-t-[var(--theme-tension-node-bg-top)] theme-dark:shadow-[rgb(0 0 0 / 20%) 0px 2px 4px] theme-light:text-[var(--theme-tension-node-pill-text)] theme-dark:bg-[rgba(168,85,247,0.2)] theme-light:bg-white hover:scale-110"
+                style={{ pointerEvents: "all" }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.backgroundImage = 'none';
                 }}
@@ -170,6 +171,7 @@ const TensionNode = ({
                   setShowAiMenu((open) => !open);
                 }}
                 className="journal-icon-button nodrag nopan inline-flex h-9 w-9 items-center justify-center rounded-lg transition-all shadow-sm border-none border-t-[var(--theme-tension-node-bg-top)] theme-dark:shadow-[rgb(0 0 0 / 20%) 0px 2px 4px] theme-light:text-[var(--theme-tension-node-pill-text)] theme-dark:bg-[rgba(168,85,247,0.2)] theme-light:bg-white hover:scale-110"
+                style={{ pointerEvents: "all" }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.backgroundImage = 'none';
                 }}
@@ -186,6 +188,7 @@ const TensionNode = ({
                 <div
                   role="menu"
                   className="nodrag nopan absolute right-0 top-full z-50 mt-2 min-w-[220px] overflow-hidden rounded-xl border shadow-lg border-[var(--theme-border)] bg-[var(--theme-card)]"
+                  style={{ pointerEvents: "all" }}
                 >
                   {TENSION_AI_SESSION_OPTIONS.map((option) => (
                     <button

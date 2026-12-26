@@ -240,6 +240,10 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       setShowJournalModeSelection(false);
       setIsStartingNewEntry(true);
       setLeftPanelTab("history");
+      // On stacked phone layouts, keep the session itself on screen.
+      if (typeof window !== "undefined" && window.innerWidth < 1024) {
+        setShowLeftPanel(false);
+      }
       return;
     }
 
@@ -484,6 +488,13 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       });
       setJournalMode(detectedMode);
       setShowJournalModeSelection(false); // Hide mode selection when loading an entry
+      if (
+        detectedMode === "aiSession" &&
+        typeof window !== "undefined" &&
+        window.innerWidth < 1024
+      ) {
+        setShowLeftPanel(false);
+      }
       loadEntry({
         entryId: entry.id,
         contentJson: contentJson,
@@ -491,7 +502,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
         speakers: Array.isArray(entry.speakers) ? entry.speakers : ["self"],
       });
     },
-    [loadEntry, isImpressionJournal, activeEntryId, isStartingNewEntry]
+    [loadEntry, isImpressionJournal, activeEntryId, isStartingNewEntry, setShowLeftPanel]
   );
 
   const handleSelectEntry = useCallback(

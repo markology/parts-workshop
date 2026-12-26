@@ -292,7 +292,7 @@ export default function HistoryPanel({
                       </span>
                       <span
                         className="text-[11px] font-medium whitespace-nowrap"
-                        style={{ color: theme.textMuted }}
+                        style={{ color: theme.textSecondary }}
                       >
                         {typeLabel}
                       </span>
