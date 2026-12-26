@@ -100,8 +100,6 @@ export function createFreeformAiSessionContent(
 ): AiSessionContent | null {
   const trimmed = userText.trim();
   if (!trimmed) return null;
-  const userTimestamp = now.toISOString();
-  const guideTimestamp = new Date(now.getTime() + 1).toISOString();
   return {
     kind: "aiSession",
     optionId: FREEFORM_AI_SESSION_OPTION_ID,
@@ -111,13 +109,7 @@ export function createFreeformAiSessionContent(
         id: newMessageId(),
         role: "user",
         text: trimmed,
-        timestamp: userTimestamp,
-      },
-      {
-        id: newMessageId(),
-        role: "guide",
-        text: stubGuideReply(trimmed),
-        timestamp: guideTimestamp,
+        timestamp: now.toISOString(),
       },
     ],
   };
@@ -183,15 +175,13 @@ export function aiSessionContentText(content: AiSessionContent): string {
     .join("\n");
 }
 
-export function appendAiSessionTurn(
+export function appendAiSessionUserTurn(
   content: AiSessionContent,
   userText: string,
   now = new Date()
 ): AiSessionContent {
   const trimmed = userText.trim();
   if (!trimmed) return content;
-  const userTimestamp = now.toISOString();
-  const guideTimestamp = new Date(now.getTime() + 1).toISOString();
   return {
     ...content,
     messages: [
@@ -200,16 +190,51 @@ export function appendAiSessionTurn(
         id: newMessageId(),
         role: "user",
         text: trimmed,
-        timestamp: userTimestamp,
-      },
-      {
-        id: newMessageId(),
-        role: "guide",
-        text: stubGuideReply(trimmed),
-        timestamp: guideTimestamp,
+        timestamp: now.toISOString(),
       },
     ],
   };
+}
+
+export function appendAiSessionGuideTurn(
+  content: AiSessionContent,
+  guideText: string,
+  now = new Date()
+): AiSessionContent {
+  const trimmed = guideText.trim();
+  if (!trimmed) return content;
+  return {
+    ...content,
+    messages: [
+      ...content.messages,
+      {
+        id: newMessageId(),
+        role: "guide",
+        text: trimmed,
+        timestamp: now.toISOString(),
+      },
+    ],
+  };
+}
+
+export function appendAiSessionTurn(
+  content: AiSessionContent,
+  userText: string,
+  now = new Date()
+): AiSessionContent {
+  const withUser = appendAiSessionUserTurn(content, userText, now);
+  if (withUser === content) return content;
+  return appendAiSessionGuideTurn(
+    withUser,
+    stubGuideReply(userText),
+    new Date(now.getTime() + 1)
+  );
+}
+
+export function lastAiSessionMessage(
+  content: AiSessionContent
+): AiSessionMessage | undefined {
+  return content.messages[content.messages.length - 1];
 }
 
 export function aiSessionPreview(content: AiSessionContent, limit = 8): string {
