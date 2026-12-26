@@ -24,12 +24,15 @@ import {
 } from "@/features/workspace/utils/journalType";
 import {
   aiSessionContentText,
+  appendAiSessionGuideTurn,
   createAiSessionContent,
   createFreeformAiSessionContent,
   parseAiSessionContent,
   serializeAiSessionContent,
   type TensionAiSessionOptionId,
 } from "@/features/workspace/utils/aiSessionJournal";
+import { requestTensionSessionTurn } from "@/features/workspace/utils/aiPreferencesClient";
+import { tensionSessionSliceFromNode } from "@/features/workspace/utils/tensionSessionSlice";
 import { deleteJournalEntry as deleteEncryptedJournalEntry } from "@/lib/journal/client";
 
 interface UseJournalDrawerProps {
@@ -90,6 +93,9 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
   const [pendingEntryToSwitch, setPendingEntryToSwitch] =
     useState<JournalEntry | null>(null);
   const aiSessionSaveInFlight = useRef(false);
+  const [startingFreeformAiSession, setStartingFreeformAiSession] =
+    useState(false);
+  const [aiTurnError, setAiTurnError] = useState<string | null>(null);
   // Speaker-related state for normal journal editor - moved to backup for future use
   // const [activeSpeaker, setActiveSpeaker] = useState<string | null>(null);
 
@@ -175,6 +181,11 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     return allPartNodes;
   }, [targetNode, allPartNodes]);
 
+  const tensionSlice = useMemo(
+    () => tensionSessionSliceFromNode(targetNode),
+    [targetNode]
+  );
+
   // Compare text content to detect unsaved changes
   // This is more reliable than comparing JSON since Lexical may serialize
   // the same content slightly differently (especially after edits)
@@ -228,6 +239,8 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       setShowSaveBeforeCloseModal(false);
       setIsSavingBeforeClose(false);
       setPendingEntryToSwitch(null);
+      setStartingFreeformAiSession(false);
+      setAiTurnError(null);
       // setActiveSpeaker(null); // Speaker functionality disabled
     }
   }, [isOpen]);
@@ -541,12 +554,33 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
   );
 
   const handleStartFreeformAiSession = useCallback(
-    (text: string) => {
+    async (text: string) => {
       const session = createFreeformAiSessionContent(text);
-      if (!session) return;
-      beginAiSession(session);
+      if (!session) return false;
+      setStartingFreeformAiSession(true);
+      setAiTurnError(null);
+      try {
+        const result = await requestTensionSessionTurn({
+          optionId: session.optionId,
+          tensionTitle: tensionSlice.tensionTitle,
+          parts: tensionSlice.parts,
+          messages: session.messages.map((message) => ({
+            role: message.role,
+            text: message.text,
+          })),
+        });
+        beginAiSession(appendAiSessionGuideTurn(session, result.reply));
+        return true;
+      } catch {
+        setAiTurnError(
+          "The guide could not reply. Your message is still here."
+        );
+        return false;
+      } finally {
+        setStartingFreeformAiSession(false);
+      }
     },
-    [beginAiSession]
+    [beginAiSession, tensionSlice]
   );
 
   // Internal function to actually load an entry (called after save modal resolves)
@@ -829,6 +863,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     allPartNodes,
     partNodes,
     targetNode,
+    tensionSlice,
     nodeId,
     nodeType,
     nodeLabel,
@@ -859,6 +894,8 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     canSave,
     isImpressionJournal,
     isSaving,
+    startingFreeformAiSession,
+    aiTurnError,
     // Handlers
     handleSave,
     handleNewEntry,

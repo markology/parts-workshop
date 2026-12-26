@@ -24,6 +24,7 @@ import AiSessionStarter from "./components/AiSessionStarter";
 import ContextPanel from "./components/ContextPanel";
 import HistoryPanel from "./components/HistoryPanel";
 import { useJournalDrawer } from "./hooks/useJournalDrawer";
+import { useAiPreferences } from "@/features/workspace/hooks/useAiPreferences";
 
 // Check if content is a text thread (JSON array)
 
@@ -56,6 +57,7 @@ export default function JournalDrawer(
     relevantEntries,
     partNodes,
     targetNode,
+    tensionSlice,
     nodeId,
     nodeType,
     nodeLabel,
@@ -81,6 +83,8 @@ export default function JournalDrawer(
     canSave,
     isImpressionJournal,
     isSaving,
+    startingFreeformAiSession,
+    aiTurnError,
     // Additional state setters
     setConfirmDeleteEntryId,
     setShowSaveBeforeCloseModal,
@@ -102,6 +106,20 @@ export default function JournalDrawer(
     handleCancelSaveModal,
     toggleSpeaker,
   } = useJournalDrawer({ targetNodeProp });
+
+  const aiPrefsActive =
+    isOpen && (showAiSessionStarter || journalMode === "aiSession");
+  const {
+    prefs: aiPrefs,
+    loading: aiPrefsLoading,
+    saving: aiPrefsSaving,
+    error: aiPrefsError,
+    setAiEnabled,
+  } = useAiPreferences(aiPrefsActive);
+
+  const handleEnableAi = () => {
+    void setAiEnabled(true);
+  };
 
   const drawerEditor = resolveJournalDrawerEditor({
     journalMode,
@@ -792,12 +810,25 @@ export default function JournalDrawer(
                         onBackToNewEntry={handleBackToNewEntry}
                         onSelectOption={handleStartAiSessionOption}
                         onStartFreeform={handleStartFreeformAiSession}
+                        aiEnabled={aiPrefs?.aiEnabled === true}
+                        prefsLoading={aiPrefsLoading}
+                        enablingAi={aiPrefsSaving}
+                        startingFreeform={startingFreeformAiSession}
+                        prefsError={aiPrefsError}
+                        turnError={aiTurnError}
+                        onEnableAi={handleEnableAi}
                       />
                     ) : drawerEditor === "aiSession" ? (
                       <AiSessionEditor
                         content={journalDataJson}
                         onContentChange={setJournalData}
                         distractionFree={distractionFree}
+                        tensionSlice={tensionSlice}
+                        aiEnabled={aiPrefs?.aiEnabled === true}
+                        prefsLoading={aiPrefsLoading}
+                        enablingAi={aiPrefsSaving}
+                        prefsError={aiPrefsError}
+                        onEnableAi={handleEnableAi}
                       />
                     ) : drawerEditor === "textThread" ? (
                       <TextThreadEditor

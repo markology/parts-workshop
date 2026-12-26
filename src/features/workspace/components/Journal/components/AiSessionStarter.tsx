@@ -7,6 +7,7 @@ import {
   TENSION_AI_SESSION_OPTIONS,
   type TensionAiSessionOptionId,
 } from "@/features/workspace/utils/aiSessionJournal";
+import AiOptInGate from "./AiOptInGate";
 
 interface AiSessionStarterProps {
   onBackToNewEntry: () => void;
@@ -14,23 +15,59 @@ interface AiSessionStarterProps {
     optionId: TensionAiSessionOptionId;
     title: string;
   }) => void;
-  onStartFreeform: (text: string) => void;
+  onStartFreeform: (text: string) => boolean | Promise<boolean>;
+  aiEnabled: boolean;
+  prefsLoading: boolean;
+  enablingAi: boolean;
+  startingFreeform: boolean;
+  prefsError?: string | null;
+  turnError?: string | null;
+  onEnableAi: () => void;
 }
 
 export default function AiSessionStarter({
   onBackToNewEntry,
   onSelectOption,
   onStartFreeform,
+  aiEnabled,
+  prefsLoading,
+  enablingAi,
+  startingFreeform,
+  prefsError = null,
+  turnError = null,
+  onEnableAi,
 }: AiSessionStarterProps) {
   const theme = useTheme();
   const [draft, setDraft] = useState("");
 
-  const submitFreeform = () => {
+  const submitFreeform = async () => {
     const trimmed = draft.trim();
-    if (!trimmed) return;
-    onStartFreeform(trimmed);
-    setDraft("");
+    if (!trimmed || startingFreeform) return;
+    const started = await onStartFreeform(trimmed);
+    if (started) setDraft("");
   };
+
+  if (prefsLoading) {
+    return (
+      <div
+        className="flex h-full items-center justify-center text-sm"
+        style={{ color: theme.textMuted }}
+      >
+        Checking AI settings…
+      </div>
+    );
+  }
+
+  if (!aiEnabled) {
+    return (
+      <AiOptInGate
+        enabling={enablingAi}
+        error={prefsError}
+        onEnable={onEnableAi}
+        onBack={onBackToNewEntry}
+      />
+    );
+  }
 
   return (
     <div className="flex h-full items-center justify-center">
@@ -97,27 +134,40 @@ export default function AiSessionStarter({
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey) {
                   event.preventDefault();
-                  submitFreeform();
+                  void submitFreeform();
                 }
               }}
               placeholder="Or type what's alive right now..."
               rows={2}
+              disabled={startingFreeform}
               className="min-h-[52px] flex-1 resize-none bg-transparent text-sm focus:outline-none"
               style={{ color: theme.textPrimary }}
             />
             <button
               type="button"
-              onClick={submitFreeform}
-              disabled={!draft.trim()}
+              onClick={() => void submitFreeform()}
+              disabled={!draft.trim() || startingFreeform}
               className="rounded-full px-4 py-1.5 text-xs font-semibold shadow-sm disabled:opacity-50"
               style={{
-                backgroundColor: draft.trim() ? theme.info : theme.button,
-                color: draft.trim() ? "white" : theme.textMuted,
+                backgroundColor:
+                  draft.trim() && !startingFreeform ? theme.info : theme.button,
+                color:
+                  draft.trim() && !startingFreeform ? "white" : theme.textMuted,
               }}
             >
-              Send
+              {startingFreeform ? "Sending…" : "Send"}
             </button>
           </div>
+          {startingFreeform && (
+            <p className="mt-2 text-xs" style={{ color: theme.textMuted }}>
+              Waiting for a reply…
+            </p>
+          )}
+          {turnError && (
+            <p className="mt-2 text-xs" style={{ color: theme.textMuted }}>
+              {turnError}
+            </p>
+          )}
         </div>
       </div>
     </div>

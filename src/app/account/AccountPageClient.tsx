@@ -18,6 +18,7 @@ import {
 import PageLoader from "@/components/PageLoader";
 import PageHeader from "@/components/PageHeader";
 import PrivacyEncryptionSection from "@/components/PrivacyEncryptionSection";
+import AiPreferencesSection from "@/components/AiPreferencesSection";
 
 type AccountUser = {
   id: string;
@@ -378,6 +379,8 @@ const AccountPageClient = () => {
             </div>
 
             <PrivacyEncryptionSection hasPassword={hasPassword} />
+
+            <AiPreferencesSection />
           </div>
 
           <div className="space-y-6">
