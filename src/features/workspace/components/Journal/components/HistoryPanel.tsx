@@ -1,9 +1,16 @@
 "use client";
 
-import { Clock, Trash2, MessagesSquare, Book } from "lucide-react";
+import { Clock, Trash2, MessagesSquare, Book, Sparkles } from "lucide-react";
 import { useTheme } from "@/features/workspace/hooks/useTheme";
 import { JournalEntry } from "@/features/workspace/types/Journal";
-import { extractPlainText } from "../utils/journalPreview";
+import {
+  getJournalTypeLabel,
+  type JournalMode,
+} from "@/features/workspace/utils/journalType";
+import {
+  aiSessionPreview,
+  parseAiSessionContent,
+} from "@/features/workspace/utils/aiSessionJournal";
 
 interface HistoryPanelProps {
   isLoading: boolean;
@@ -15,7 +22,7 @@ interface HistoryPanelProps {
   speakersArray: string[];
   partNodes: Array<{ id: string; label: string }>;
   nodeId: string | undefined;
-  journalMode: "normal" | "textThread" | null;
+  journalMode: JournalMode | null;
   onSelectEntry: (entry: JournalEntry) => void;
   onDeleteEntry: (entryId: string) => void;
 }
@@ -145,9 +152,18 @@ export default function HistoryPanel({
 
             // Use stored journalType, defaulting to "normal" for legacy entries
             const entryIsTextThread = entry.journalType === "textThread";
+            const entryIsAiSession = entry.journalType === "aiSession";
+            const typeLabel = getJournalTypeLabel(entry.journalType);
 
             // Get content preview (matching PartDetailPanel logic)
             const contentPreview = (() => {
+              if (entryIsAiSession) {
+                const session = parseAiSessionContent(
+                  getEntryContentJson(entry) ?? entry.contentText
+                );
+                if (session) return aiSessionPreview(session);
+                return entry.contentText || "";
+              }
               if (entryIsTextThread) {
                 const parsed = getEntryContentJson(entry);
                 if (Array.isArray(parsed) && parsed.length > 0) {
@@ -198,23 +214,34 @@ export default function HistoryPanel({
 
             // Calculate word and character counts
             const contentText = getEntryContentText(entry);
-            const wordCount = entryIsTextThread
+            const wordCount = entryIsAiSession
               ? (() => {
-                  const parsed = getEntryContentJson(entry);
-                  if (Array.isArray(parsed)) {
-                    return parsed.reduce((acc: number, msg: any) => {
-                      return (
-                        acc +
-                        (msg.text || msg.content || "")
-                          .split(/\s+/)
-                          .filter((w: string) => w.length > 0).length
-                      );
-                    }, 0);
-                  }
-                  return 0;
+                  const session = parseAiSessionContent(
+                    getEntryContentJson(entry) ?? entry.contentText
+                  );
+                  const text = session
+                    ? session.messages.map((message) => message.text).join(" ")
+                    : contentText;
+                  return text.split(/\s+/).filter((w: string) => w.length > 0)
+                    .length;
                 })()
-              : contentText.split(/\s+/).filter((w: string) => w.length > 0)
-                  .length;
+              : entryIsTextThread
+                ? (() => {
+                    const parsed = getEntryContentJson(entry);
+                    if (Array.isArray(parsed)) {
+                      return parsed.reduce((acc: number, msg: any) => {
+                        return (
+                          acc +
+                          (msg.text || msg.content || "")
+                            .split(/\s+/)
+                            .filter((w: string) => w.length > 0).length
+                        );
+                      }, 0);
+                    }
+                    return 0;
+                  })()
+                : contentText.split(/\s+/).filter((w: string) => w.length > 0)
+                    .length;
             const charCount = contentText.length;
 
             return (
@@ -241,28 +268,53 @@ export default function HistoryPanel({
               >
                 {/* Header with dates and actions */}
                 <div className="flex items-start justify-between mb-3 gap-4">
-                  <div className="flex-1 min-w-0 space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-xs min-w-0">
-                      <Clock
-                        className="w-3.5 h-3.5 flex-shrink-0"
-                        style={{
-                          color: isActive
-                            ? theme.textPrimary
-                            : theme.textSecondary,
-                        }}
-                      />
-                      <span
-                        className="truncate"
-                        style={{
-                          color: isActive
-                            ? theme.textPrimary
-                            : theme.textSecondary,
-                        }}
-                      >
-                        {isDraftEntry
-                          ? "Now"
-                          : `${new Date(entry.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })} ${new Date(entry.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
-                      </span>
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <div
+                      className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg ${
+                        entryIsAiSession
+                          ? "bg-[image:var(--button-jazz-gradient)]"
+                          : entryIsTextThread
+                            ? "bg-[var(--theme-journal-mode-card-textthread-icon-bg)]"
+                            : "bg-[var(--theme-journal-mode-card-journal-icon-bg)]"
+                      }`}
+                    >
+                      {entryIsAiSession ? (
+                        <Sparkles className="h-4 w-4 text-white" />
+                      ) : entryIsTextThread ? (
+                        <MessagesSquare className="h-4 w-4 text-[var(--theme-journal-mode-card-textthread-icon-color)]" />
+                      ) : (
+                        <Book className="h-4 w-4 text-[var(--theme-journal-mode-card-journal-icon-color)]" />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-xs min-w-0 flex-wrap">
+                        <Clock
+                          className="w-3.5 h-3.5 flex-shrink-0"
+                          style={{
+                            color: isActive
+                              ? theme.textPrimary
+                              : theme.textSecondary,
+                          }}
+                        />
+                        <span
+                          className="truncate"
+                          style={{
+                            color: isActive
+                              ? theme.textPrimary
+                              : theme.textSecondary,
+                          }}
+                        >
+                          {isDraftEntry
+                            ? "Now"
+                            : `${new Date(entry.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })} ${new Date(entry.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
+                        </span>
+                        <span
+                          className="text-[11px] font-medium whitespace-nowrap"
+                          style={{ color: theme.textSecondary }}
+                        >
+                          {typeLabel}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -294,7 +346,9 @@ export default function HistoryPanel({
                   style={{ borderColor: theme.border }}
                 >
                   <div className="flex items-center gap-1.5">
-                    {entryIsTextThread ? (
+                    {entryIsAiSession ? (
+                      <Sparkles className="w-3 h-3 theme-dark:text-blue-200 theme-light:text-blue-700" />
+                    ) : entryIsTextThread ? (
                       <MessagesSquare className="w-3 h-3 theme-dark:text-purple-200 theme-light:text-purple-700" />
                     ) : (
                       <Book className="w-3 h-3 theme-dark:text-blue-200 theme-light:text-blue-700" />

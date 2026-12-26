@@ -2,6 +2,12 @@
  * Utility functions for extracting preview text from journal entries
  */
 
+import {
+  aiSessionPreview,
+  parseAiSessionContent,
+} from "@/features/workspace/utils/aiSessionJournal";
+
+
 /**
  * Extract preview from text thread messages
  */
@@ -46,13 +52,20 @@ export const extractTextThreadPreview = (
 export const extractPlainText = (
   content: string,
   partNodes: Array<{ id: string; label: string }> = [],
-  journalType?: "normal" | "textThread" | null
+  journalType?: "normal" | "textThread" | "aiSession" | null
 ) => {
   if (!content) return "";
 
   // Use journalType if provided, otherwise default to normal (legacy entries)
   if (journalType === "textThread") {
     return extractTextThreadPreview(content, partNodes);
+  }
+
+  if (journalType === "aiSession") {
+    const session = parseAiSessionContent(content);
+    if (!session) return "";
+    const preview = aiSessionPreview(session, 3).replace(/\n/g, " • ");
+    return preview.length > 150 ? preview.slice(0, 150) + "..." : preview;
   }
 
   // Otherwise treat as HTML and extract text

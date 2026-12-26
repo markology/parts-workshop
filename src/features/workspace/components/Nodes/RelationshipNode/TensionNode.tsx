@@ -7,7 +7,7 @@ import {
   ConnectedNodeType,
 } from "@/features/workspace/types/Nodes";
 import { Handle, Position, useReactFlow } from "@xyflow/react";
-import { MessageCircleWarning, Trash2, BookOpen, Check } from "lucide-react";
+import { MessageCircleWarning, Trash2, BookOpen, Check, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import detachImpressionFromPart from "../../../state/updaters/detachImpressionFromPart";
 
@@ -44,6 +44,14 @@ const TensionNode = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState<string>("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const tensionTitle = connectedNodes.reduce(
+    (acc, connectedNode) =>
+      acc === ""
+        ? connectedNode.part.data.label
+        : `${acc} + ${connectedNode.part.data.label}`,
+    ""
+  );
 
   // Handle Enter key or outside click save
   const handleSave = useCallback(() => {
@@ -87,7 +95,6 @@ const TensionNode = ({
     };
   }, [editingId, editValue, handleSave]);
 
-
   return (
     <>
       <div
@@ -96,7 +103,7 @@ const TensionNode = ({
         className="node relationship-node relative w-[340px]"
       >
         <div
-          className={`rounded-[26px] overflow-hidden p-5 space-y-5 bg-[image:var(--theme-tension-node-bg)] theme-light:text-slate-900 theme-dark:text-white`}
+          className={`rounded-[26px] overflow-visible p-5 space-y-5 bg-[image:var(--theme-tension-node-bg)] theme-light:text-slate-900 theme-dark:text-white`}
           // style={shellStyle}
         >
           <div className="flex items-center justify-between gap-3">
@@ -108,28 +115,53 @@ const TensionNode = ({
               Tension
             </span>
 
-            <button
-              onClick={() =>
-                setJournalTarget({
-                  type: "node",
-                  nodeId: id,
-                  nodeType: "tension",
-                  title: connectedNodes.reduce((acc, connectedNode) =>
-                    acc === "" ? connectedNode.part.data.label : `${acc} + ${connectedNode.part.data.label}`,
-                  ""),
-                })
-              }
-              className="journal-icon-button inline-flex h-9 w-9 items-center justify-center rounded-lg transition-all shadow-sm border-none border-t-[var(--theme-tension-node-bg-top)] theme-dark:shadow-[rgb(0 0 0 / 20%) 0px 2px 4px] theme-light:text-[var(--theme-tension-node-pill-text)] theme-dark:bg-[rgba(168,85,247,0.2)] theme-light:bg-white hover:scale-110"
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundImage = 'none';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundImage = 'none';
-              }}
-              title="Open journal"
-            >
-              <BookOpen size={16} />
-            </button>
+            <div className="relative flex items-center gap-2">
+              <button
+                onClick={() =>
+                  setJournalTarget({
+                    type: "node",
+                    nodeId: id,
+                    nodeType: "tension",
+                    title: tensionTitle,
+                  })
+                }
+                className="journal-icon-button inline-flex h-9 w-9 items-center justify-center rounded-lg transition-all shadow-sm border-none border-t-[var(--theme-tension-node-bg-top)] theme-dark:shadow-[rgb(0 0 0 / 20%) 0px 2px 4px] theme-light:text-[var(--theme-tension-node-pill-text)] theme-dark:bg-[rgba(168,85,247,0.2)] theme-light:bg-white hover:scale-110"
+                style={{ pointerEvents: "all" }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundImage = 'none';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundImage = 'none';
+                }}
+                title="Open journal"
+              >
+                <BookOpen size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setJournalTarget({
+                    type: "node",
+                    nodeId: id,
+                    nodeType: "tension",
+                    title: tensionTitle,
+                    startAiSessionStarter: true,
+                  });
+                }}
+                className="journal-icon-button nodrag nopan inline-flex h-9 w-9 items-center justify-center rounded-lg transition-all shadow-sm border-none border-t-[var(--theme-tension-node-bg-top)] theme-dark:shadow-[rgb(0 0 0 / 20%) 0px 2px 4px] theme-light:text-[var(--theme-tension-node-pill-text)] theme-dark:bg-[rgba(168,85,247,0.2)] theme-light:bg-white hover:scale-110"
+                style={{ pointerEvents: "all" }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundImage = 'none';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundImage = 'none';
+                }}
+                title="Start AI session"
+              >
+                <Sparkles size={16} />
+              </button>
+            </div>
           </div>
 
           <div className="space-y-4">

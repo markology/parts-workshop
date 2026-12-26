@@ -1,4 +1,5 @@
 import { ImpressionType } from "@/features/workspace/types/Impressions";
+import type { StartAiSessionIntent } from "@/features/workspace/utils/aiSessionJournal";
 import { create } from "zustand/react";
 
 type JournalTarget =
@@ -8,6 +9,8 @@ type JournalTarget =
       nodeId: string;
       nodeType: ImpressionType | "part" | "tension" | "interaction";
       title: string;
+      startAiSession?: StartAiSessionIntent;
+      startAiSessionStarter?: boolean;
     };
 
 type JournalStore = {

@@ -21,6 +21,8 @@ import {
   sealLegacyJournalPayload,
   toJournalPayload,
 } from "./payload";
+import { normalizeJournalType } from "@/features/workspace/utils/journalType";
+import type { JournalType } from "@/features/workspace/types/Journal";
 import type {
   DecryptedJournalEntry,
   EncryptedJournalRecord,
@@ -125,10 +127,7 @@ function decryptedFromPayload(
     contentText: payload.contentText,
     contentHtml: payload.contentHtml,
     contentVersion: record.contentVersion,
-    journalType:
-      record.journalType === "normal" || record.journalType === "textThread"
-        ? record.journalType
-        : null,
+    journalType: normalizeJournalType(record.journalType),
     speakers: payload.speakers,
     nodeId: record.nodeId,
     mapId: record.mapId,
@@ -311,7 +310,7 @@ export async function saveJournalEntry(input: {
   contentText?: string | null;
   contentHtml?: string | null;
   speakers?: string[];
-  journalType?: "normal" | "textThread" | null;
+  journalType?: JournalType | null;
   entryId?: string;
   createNewVersion?: boolean;
   mapId?: string | null;

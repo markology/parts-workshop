@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useJournalStore } from "@/features/workspace/state/stores/Journal";
 import { useSaveJournalEntry } from "../../../state/hooks/useSaveJournalEntry";
@@ -15,7 +15,21 @@ import {
 } from "@/features/workspace/types/Nodes";
 import { ImpressionType } from "@/features/workspace/types/Impressions";
 import { ImpressionList } from "../../../constants/Impressions";
-import { getJournalModeFromType } from "@/features/workspace/utils/journalType";
+import {
+  getJournalModeFromType,
+  showAiSessionForJournal,
+  uiAfterChoosingJournalMode,
+  uiAfterStartingAiSession,
+  type JournalMode,
+} from "@/features/workspace/utils/journalType";
+import {
+  aiSessionContentText,
+  createAiSessionContent,
+  createFreeformAiSessionContent,
+  parseAiSessionContent,
+  serializeAiSessionContent,
+  type TensionAiSessionOptionId,
+} from "@/features/workspace/utils/aiSessionJournal";
 import { deleteJournalEntry as deleteEncryptedJournalEntry } from "@/lib/journal/client";
 
 interface UseJournalDrawerProps {
@@ -32,6 +46,9 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
   const journalDataJson = useJournalStore((s) => s.journalDataJson);
   const journalDataText = useJournalStore((s) => s.journalDataText);
   const setJournalData = useJournalStore((s) => s.setJournalData);
+  const setLastSavedJournalData = useJournalStore(
+    (s) => s.setLastSavedJournalData
+  );
   const loadEntry = useJournalStore((s) => s.loadEntry);
   const activeEntryId = useJournalStore((s) => s.activeEntryId);
   const selectedSpeakers = useJournalStore((s) => s.selectedSpeakers);
@@ -57,11 +74,10 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
   // UI State
   const [leftPanelTab, setLeftPanelTab] = useState<"info" | "history">("info");
   const [showLeftPanel, setShowLeftPanel] = useState(true);
-  const [journalMode, setJournalMode] = useState<
-    "normal" | "textThread" | null
-  >(null);
+  const [journalMode, setJournalMode] = useState<JournalMode | null>(null);
   const [showJournalModeSelection, setShowJournalModeSelection] =
     useState(false);
+  const [showAiSessionStarter, setShowAiSessionStarter] = useState(false);
   const [isStartingNewEntry, setIsStartingNewEntry] = useState(false);
   const [distractionFree, setDistractionFree] = useState(false);
   const [confirmDeleteEntryId, setConfirmDeleteEntryId] = useState<
@@ -73,6 +89,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
   const [isSavingBeforeClose, setIsSavingBeforeClose] = useState(false);
   const [pendingEntryToSwitch, setPendingEntryToSwitch] =
     useState<JournalEntry | null>(null);
+  const aiSessionSaveInFlight = useRef(false);
   // Speaker-related state for normal journal editor - moved to backup for future use
   // const [activeSpeaker, setActiveSpeaker] = useState<string | null>(null);
 
@@ -190,6 +207,11 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     );
   }, [nodeType]);
 
+  const showAiSession = showAiSessionForJournal({
+    nodeType,
+    isImpressionJournal: isImpressionJournal ?? false,
+  });
+
   // Reset all state when drawer closes
   useEffect(() => {
     if (!isOpen) {
@@ -198,6 +220,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       setShowLeftPanel(true);
       setJournalMode(null);
       setShowJournalModeSelection(false);
+      setShowAiSessionStarter(false);
       setIsStartingNewEntry(false);
       setDistractionFree(false);
       setConfirmDeleteEntryId(null);
@@ -212,6 +235,30 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
   // On open or target change, start fresh for the new target
   useEffect(() => {
     if (!isOpen || !journalTarget) return;
+
+    if (
+      journalTarget.type === "node" &&
+      (journalTarget.startAiSessionStarter || journalTarget.startAiSession)
+    ) {
+      setJournalData({ json: null, text: "" });
+      loadEntry({
+        entryId: null,
+        contentJson: null,
+        contentText: "",
+        speakers: ["self"],
+      });
+      setJournalMode(null);
+      setShowJournalModeSelection(false);
+      setShowAiSessionStarter(true);
+      setIsStartingNewEntry(false);
+      setDistractionFree(false);
+      setLeftPanelTab("history");
+      if (typeof window !== "undefined" && window.innerWidth < 1024) {
+        setShowLeftPanel(false);
+      }
+      return;
+    }
+
     setJournalData({ json: null, text: "" });
     loadEntry({
       entryId: null,
@@ -220,6 +267,8 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       speakers: ["self"],
     });
     setJournalMode(null);
+    setShowAiSessionStarter(false);
+    setDistractionFree(false);
   }, [isOpen, journalTarget, setJournalData, loadEntry]);
 
   // Reset isStartingNewEntry and set mode from entry's journalType when an entry is loaded
@@ -231,13 +280,15 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       const entry = relevantEntries.find((e) => e.id === activeEntryId);
       if (
         entry?.journalType === "normal" ||
-        entry?.journalType === "textThread"
+        entry?.journalType === "textThread" ||
+        entry?.journalType === "aiSession"
       ) {
         const mode = isImpressionJournal ? "normal" : entry.journalType;
         if (journalMode !== mode) {
           setJournalMode(mode);
         }
         setShowJournalModeSelection(false);
+        setShowAiSessionStarter(false);
       }
     }
   }, [activeEntryId, relevantEntries, isImpressionJournal, journalMode]);
@@ -255,6 +306,8 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     if (activeEntryId !== null) return; // Already have a specific entry loaded
     if (isStartingNewEntry) return; // Don't change if user is starting a new entry
     if (hasUnsavedChanges) return; // Don't change if there are unsaved changes
+    if (journalMode === "aiSession") return;
+    if (showAiSessionStarter) return;
 
     // For impressions, automatically set to normal mode and skip mode selection
     if (isImpressionJournal) {
@@ -262,6 +315,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
         setJournalMode("normal");
       }
       setShowJournalModeSelection(false);
+      setShowAiSessionStarter(false);
       return;
     }
 
@@ -277,6 +331,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     isStartingNewEntry,
     hasUnsavedChanges,
     isImpressionJournal,
+    showAiSessionStarter,
   ]);
 
   const handleSave = useCallback(
@@ -298,11 +353,16 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
           return false;
         }
 
+        const aiSession =
+          journalMode === "aiSession"
+            ? parseAiSessionContent(journalDataJson)
+            : null;
+
         const saveData = {
           nodeId,
           contentJson: journalDataJson,
           contentText: journalDataText,
-          title: undefined, // Don't save empty title
+          title: aiSession?.title, // Don't save empty title
           entryId:
             options?.createNewVersion || !activeEntryId
               ? undefined
@@ -373,6 +433,16 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     ]
   );
 
+  // Persist AI sessions as soon as they have unsaved turns, including the opening guide.
+  useEffect(() => {
+    if (!isOpen || journalMode !== "aiSession") return;
+    if (!canSave || isSaving || aiSessionSaveInFlight.current) return;
+    aiSessionSaveInFlight.current = true;
+    void handleSave().finally(() => {
+      aiSessionSaveInFlight.current = false;
+    });
+  }, [isOpen, journalMode, canSave, isSaving, handleSave, journalDataJson]);
+
   const handleNewEntry = useCallback(() => {
     // Allow starting new entry freely - don't block
     // Reset mode and show mode selection modal
@@ -380,6 +450,8 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     console.log("IS IMPRESSION JOURNAL");
     setJournalMode(isImpressionJournal ? "normal" : null);
     setShowJournalModeSelection(!isImpressionJournal);
+    setShowAiSessionStarter(false);
+    setDistractionFree(false);
     // For impressions, default to only "self" in speakers
     loadEntry({
       entryId: null,
@@ -390,25 +462,91 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     // Flag will be reset when mode is selected in handleModeSelect
   }, [isImpressionJournal, loadEntry]);
 
+  const beginAiSession = useCallback(
+    (session: ReturnType<typeof createAiSessionContent>) => {
+      const nextUi = uiAfterStartingAiSession();
+      const json = serializeAiSessionContent(session);
+      const text = aiSessionContentText(session);
+      loadEntry({
+        entryId: null,
+        contentJson: json,
+        contentText: text,
+        speakers: ["self"],
+      });
+      setLastSavedJournalData({ json: null, text: "" });
+      setJournalMode(nextUi.journalMode);
+      setShowJournalModeSelection(nextUi.showJournalModeSelection);
+      setShowAiSessionStarter(nextUi.showAiSessionStarter);
+      setIsStartingNewEntry(true);
+      setDistractionFree(nextUi.distractionFree);
+      if (typeof window !== "undefined" && window.innerWidth < 1024) {
+        setShowLeftPanel(false);
+      }
+    },
+    [loadEntry, setLastSavedJournalData]
+  );
+
   const handleModeSelect = useCallback(
-    (mode: "normal" | "textThread") => {
-      // Prevent text thread mode for impressions
-      if (isImpressionJournal && mode === "textThread") {
+    (mode: "normal" | "textThread" | "aiSession") => {
+      if (isImpressionJournal && mode !== "normal") {
         return;
       }
-      setJournalMode(mode);
-      setShowJournalModeSelection(false);
-      // For impressions, default to only "self" in speakers
+      if (mode === "aiSession" && !showAiSession) {
+        return;
+      }
+      const nextUi = uiAfterChoosingJournalMode(mode);
+      setJournalMode(nextUi.journalMode);
+      setShowJournalModeSelection(nextUi.showJournalModeSelection);
+      setShowAiSessionStarter(nextUi.showAiSessionStarter);
+      setDistractionFree(nextUi.distractionFree);
+      if (mode === "aiSession") {
+        setIsStartingNewEntry(false);
+        loadEntry({
+          entryId: null,
+          contentJson: null,
+          contentText: "",
+          speakers: ["self"],
+        });
+        return;
+      }
       loadEntry({
         entryId: null,
         contentJson: mode === "textThread" ? "[]" : null,
         contentText: "",
         speakers: ["self"],
       });
-      // Keep isStartingNewEntry true until user actually starts typing or saves
-      // This prevents auto-load from running
     },
-    [loadEntry, isImpressionJournal]
+    [loadEntry, isImpressionJournal, showAiSession]
+  );
+
+  const handleBackToNewEntry = useCallback(() => {
+    setShowAiSessionStarter(false);
+    setShowJournalModeSelection(true);
+    setJournalMode(null);
+    setDistractionFree(false);
+    setIsStartingNewEntry(true);
+    loadEntry({
+      entryId: null,
+      contentJson: null,
+      contentText: "",
+      speakers: ["self"],
+    });
+  }, [loadEntry]);
+
+  const handleStartAiSessionOption = useCallback(
+    (option: { optionId: TensionAiSessionOptionId; title: string }) => {
+      beginAiSession(createAiSessionContent(option));
+    },
+    [beginAiSession]
+  );
+
+  const handleStartFreeformAiSession = useCallback(
+    (text: string) => {
+      const session = createFreeformAiSessionContent(text);
+      if (!session) return;
+      beginAiSession(session);
+    },
+    [beginAiSession]
   );
 
   // Internal function to actually load an entry (called after save modal resolves)
@@ -435,6 +573,14 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       });
       setJournalMode(detectedMode);
       setShowJournalModeSelection(false); // Hide mode selection when loading an entry
+      setShowAiSessionStarter(false);
+      if (
+        detectedMode === "aiSession" &&
+        typeof window !== "undefined" &&
+        window.innerWidth < 1024
+      ) {
+        setShowLeftPanel(false);
+      }
       loadEntry({
         entryId: entry.id,
         contentJson: contentJson,
@@ -442,7 +588,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
         speakers: Array.isArray(entry.speakers) ? entry.speakers : ["self"],
       });
     },
-    [loadEntry, isImpressionJournal, activeEntryId, isStartingNewEntry]
+    [loadEntry, isImpressionJournal, activeEntryId, isStartingNewEntry, setShowLeftPanel]
   );
 
   const handleSelectEntry = useCallback(
@@ -543,6 +689,8 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
           // No entries left, show mode selection
           setJournalMode(null);
           setShowJournalModeSelection(true);
+          setShowAiSessionStarter(false);
+          setDistractionFree(false);
           // For impressions, default to only "self" in speakers
           loadEntry({
             entryId: null,
@@ -583,6 +731,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
 
     setJournalMode(null);
     setShowJournalModeSelection(false);
+    setShowAiSessionStarter(false);
     closeJournal();
   }, [
     closeJournal,
@@ -611,6 +760,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
         // Otherwise, close the journal
         setJournalMode(null);
         setShowJournalModeSelection(false);
+        setShowAiSessionStarter(false);
         closeJournal();
       }
     }
@@ -627,6 +777,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       // Otherwise, close the journal
       setJournalMode(null);
       setShowJournalModeSelection(false);
+      setShowAiSessionStarter(false);
       closeJournal();
     }
   }, [closeJournal, pendingEntryToSwitch, loadEntryInternal]);
@@ -690,6 +841,8 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     setJournalMode,
     showJournalModeSelection,
     setShowJournalModeSelection,
+    showAiSessionStarter,
+    showAiSession,
     isStartingNewEntry,
     distractionFree,
     setDistractionFree,
@@ -710,6 +863,9 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
     handleSave,
     handleNewEntry,
     handleModeSelect,
+    handleBackToNewEntry,
+    handleStartAiSessionOption,
+    handleStartFreeformAiSession,
     handleSelectEntry,
     handleDeleteEntry,
     handleConfirmDeleteEntry,

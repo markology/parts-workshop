@@ -449,7 +449,8 @@ const PartDetailPanel = () => {
           entry &&
           (contentText.trim().length > 0 ||
             (contentJson && Array.isArray(contentJson)) ||
-            (contentJson && contentJson.root))
+            (contentJson && contentJson.root) ||
+            (contentJson && contentJson.kind === "aiSession"))
         );
       });
       setJournalEntries(validEntries);
@@ -1856,12 +1857,13 @@ theme-dark:shadow-none "
                             {journalEntries.slice(0, 2).map((entry) => {
                               // Determine if it's a text thread - use journalType first, then check contentJson
                               const isTextThread =
-                                entry.journalType === "textThread" ||
-                                (() => {
-                                  const contentJson =
-                                    getEntryContentJson(entry);
-                                  return Array.isArray(contentJson);
-                                })();
+                                entry.journalType !== "aiSession" &&
+                                (entry.journalType === "textThread" ||
+                                  (() => {
+                                    const contentJson =
+                                      getEntryContentJson(entry);
+                                    return Array.isArray(contentJson);
+                                  })());
 
                               // Check if entry was updated (different from created)
                               const wasUpdated =
@@ -2548,8 +2550,9 @@ theme-dark:shadow-none "
                         const entryContentJson = getEntryContentJson(entry);
                         // Determine if it's a text thread - use journalType first, then check contentJson
                         const isTextThread =
-                          entry.journalType === "textThread" ||
-                          Array.isArray(entryContentJson);
+                          entry.journalType !== "aiSession" &&
+                          (entry.journalType === "textThread" ||
+                            Array.isArray(entryContentJson));
 
                         // Check if entry was updated (different from created)
                         const wasUpdated =
