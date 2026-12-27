@@ -259,6 +259,19 @@ export function waitForMapSave(mapId: string): Promise<void> {
   );
 }
 
+export function waitForAllMapSaves(): Promise<void> {
+  const pending = [...saveChains.values()];
+  if (pending.length === 0) return Promise.resolve();
+  return Promise.all(
+    pending.map((save) =>
+      save.then(
+        () => undefined,
+        () => undefined
+      )
+    )
+  ).then(() => undefined);
+}
+
 function chainMapSave<T>(mapId: string, task: () => Promise<T>): Promise<T> {
   const previous = saveChains.get(mapId) ?? Promise.resolve();
   const run = previous.catch(() => undefined).then(async () => {

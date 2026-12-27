@@ -20,6 +20,7 @@ import { useThemeContext } from "@/state/context/ThemeContext";
 import { ActiveTheme, getTheme } from "@/features/workspace/constants/theme";
 import { queueCanvasSave } from "../state/lib/mapSaveCoordinator";
 import { useUIStore } from "../state/stores/UI";
+import { isEditableKeyboardTarget } from "../state/lib/cleanupDeletedCanvasNodes";
 
 const Workspace = () => {
   const isMobile = useIsMobile();
@@ -203,6 +204,24 @@ const Workspace = () => {
     }
   }, [mapId]);
 
+  const [canvasDeleteEnabled, setCanvasDeleteEnabled] = useState(true);
+
+  // Keep Delete/Backspace from removing nodes while typing in fields.
+  useEffect(() => {
+    const syncDeleteEnabled = () => {
+      setCanvasDeleteEnabled(
+        !isEditableKeyboardTarget(document.activeElement)
+      );
+    };
+    syncDeleteEnabled();
+    window.addEventListener("focusin", syncDeleteEnabled);
+    window.addEventListener("focusout", syncDeleteEnabled);
+    return () => {
+      window.removeEventListener("focusin", syncDeleteEnabled);
+      window.removeEventListener("focusout", syncDeleteEnabled);
+    };
+  }, []);
+
   // Component to call fitView on load, then zoom out
   const FitViewOnLoad = () => {
     const { fitView, getViewport, setCenter, screenToFlowPosition } =
@@ -213,8 +232,12 @@ const Workspace = () => {
       if (!nodes || nodes.length === 0) return; // wait until nodes exist
       // Wait briefly to allow measurements, then run once
       const fitTimer = setTimeout(() => {
-        fitView();
+        fitView({ padding: isMobile ? 0.28 : 0.12, maxZoom: isMobile ? 0.9 : 1 });
         const postTimer = setTimeout(() => {
+          if (isMobile) {
+            hasFitViewRun.current = true;
+            return;
+          }
           const viewportAfterFit = getViewport();
           const screenCenter = {
             x: window.innerWidth / 2,
@@ -232,14 +255,14 @@ const Workspace = () => {
         return () => clearTimeout(postTimer);
       }, 200);
       return () => clearTimeout(fitTimer);
-    }, [nodes.length]);
+    }, [nodes.length, isMobile]);
 
     return null;
   };
 
   // bg-[image:var(--theme-workspace-bg)]
   return (
-    <div id="canvas" className="h-full flex-grow relative ">
+    <div id="canvas" className="h-full w-full flex-grow relative overflow-hidden">
       {!selectedPartId && (
         <div
           className="fixed"
@@ -281,7 +304,11 @@ const Workspace = () => {
           {showColorPicker && (
             <div
               ref={colorPickerRef}
-              className="absolute bottom-[56px] left-0 z-[80] rounded-xl shadow-2xl p-2 border w-80 max-w-80 shadow-[0_24px_60px_rgba(0,0,0,0.65)]"
+              className={`z-[80] rounded-xl shadow-2xl p-2 border shadow-[0_24px_60px_rgba(0,0,0,0.65)] ${
+                isMobile
+                  ? "fixed left-4 right-4 bottom-20 w-auto max-w-none"
+                  : "absolute bottom-[56px] left-0 w-80 max-w-80"
+              }`}
               style={{
                 backgroundColor: theme.surface,
                 borderColor: theme.border,
@@ -477,9 +504,8 @@ const Workspace = () => {
           )}
         </div>
       )}
-      {!isMobile ? (
-        <ReactFlow
-          className="h-[4000px] w-[4000px] bg-[image:var(--theme-workspace-bg)]"
+      <ReactFlow
+          className="h-full w-full bg-[image:var(--theme-workspace-bg)]"
           // style={{ background: getBackgroundStyle() }}
           nodes={nodes}
           edges={edges}
@@ -576,8 +602,15 @@ const Workspace = () => {
           nodeTypes={nodeTypes}
           defaultViewport={{ x: 0, y: 0, zoom: 1 }}
           minZoom={0}
-          deleteKeyCode="Delete"
+          deleteKeyCode={
+            canvasDeleteEnabled ? ["Backspace", "Delete"] : null
+          }
           maxZoom={2}
+          panOnDrag
+          nodesDraggable
+          nodesConnectable
+          elementsSelectable
+          zoomOnPinch
         >
           <FitViewOnLoad />
           <Background color={theme.workspace} gap={32} size={1.2} />
@@ -602,33 +635,6 @@ const Workspace = () => {
             </div>
           )}
         </ReactFlow>
-      ) : (
-        <ReactFlow
-          className="h-[4000px] w-[4000px] bg-[image:var(--theme-workspace-bg)]"
-          // style={{ background: getBackgroundStyle() }}
-          nodes={nodes}
-          edges={edges}
-          onNodesChange={() => {}}
-          onEdgesChange={() => {}}
-          onConnect={() => {}}
-          nodesDraggable={false}
-          nodesConnectable={false}
-          elementsSelectable={false}
-          nodeTypes={nodeTypes}
-          defaultViewport={{ x: 0, y: 0, zoom: 1 }}
-          minZoom={0}
-          maxZoom={2}
-        >
-          <FitViewOnLoad />
-          <Background color={"green"} gap={32} size={1.2} />
-          <Controls
-            className="absolute bottom-4 left-4"
-            orientation="horizontal"
-            showInteractive={false}
-            style={{ flexDirection: "row-reverse", color: theme.textPrimary }}
-          />
-        </ReactFlow>
-      )}
       <style jsx global>{`
         .react-flow__controls {
           display: inline-flex;

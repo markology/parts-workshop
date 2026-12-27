@@ -41,8 +41,10 @@ import { toast } from "react-hot-toast";
 import { useThemeContext } from "@/state/context/ThemeContext";
 import { useTheme } from "@/features/workspace/hooks/useTheme";
 import { HelpCircle } from "lucide-react";
+import { useIsMobile } from "@/hooks/useIsMobile";
 const FloatingActionButtons = () => {
-  const [activeButton, setActiveButton] = useState<string | null>("action");
+  const isMobile = useIsMobile();
+  const [activeButton, setActiveButton] = useState<string | null>(null);
   const [windowWidth, setWindowWidth] = useState(0);
   const [impressionDropdownStates, setImpressionDropdownStates] = useState<
     Partial<Record<ImpressionType, boolean>>
@@ -83,7 +85,7 @@ const FloatingActionButtons = () => {
     (s) => s.showPartDetailImpressionInput
   );
   const [showRelationshipTypeModal, setShowRelationshipTypeModal] =
-    useState(true);
+    useState(false);
   const { isSaving, saveCheck } = useAutoSave();
   const saveMap = useSaveMap();
   const [localIsSaving, setLocalIsSaving] = useState(false);
@@ -177,6 +179,18 @@ const FloatingActionButtons = () => {
     window.addEventListener("resize", updateWindowWidth);
     return () => window.removeEventListener("resize", updateWindowWidth);
   }, []);
+
+  useEffect(() => {
+    if (isMobile === false) {
+      setActiveButton("action");
+      setShowRelationshipTypeModal(true);
+      return;
+    }
+    if (isMobile === true) {
+      setActiveButton(null);
+      setShowRelationshipTypeModal(false);
+    }
+  }, [isMobile]);
 
   // When a part detail panel opens (selectedPartId), hide the action menu.
   // When it closes, restore the action menu to its default visible state.
@@ -653,7 +667,7 @@ const FloatingActionButtons = () => {
           style={{
             transform: selectedPartId
               ? "translateX(0)"
-              : showRelationshipTypeModal && !selectedPartId
+              : showRelationshipTypeModal && !selectedPartId && !isMobile
                 ? `translateX(calc(${menuWidthRef.current || 0}px + 16px))`
                 : "translateX(0)",
             transition: "transform 0.3s cubic-bezier(0.4, 0.0, 0.2, 1)",
@@ -678,7 +692,7 @@ const FloatingActionButtons = () => {
           style={{
             transform: selectedPartId
               ? "translateX(0)"
-              : showRelationshipTypeModal && !selectedPartId
+              : showRelationshipTypeModal && !selectedPartId && !isMobile
                 ? `translateX(calc(${menuWidthRef.current || 0}px + 16px))`
                 : "translateX(0)",
             transition: "transform 0.3s cubic-bezier(0.4, 0.0, 0.2, 1)",
@@ -702,7 +716,7 @@ const FloatingActionButtons = () => {
           style={{
             transform: selectedPartId
               ? "translateX(0)"
-              : showRelationshipTypeModal && !selectedPartId
+              : showRelationshipTypeModal && !selectedPartId && !isMobile
                 ? `translateX(calc(${menuWidthRef.current || 0}px + 16px))`
                 : "translateX(0)",
             transition: "transform 0.3s cubic-bezier(0.4, 0.0, 0.2, 1)",
@@ -734,7 +748,7 @@ const FloatingActionButtons = () => {
         {activeButton === "action" && (
           <div
             ref={impressionsRef}
-            className="absolute top-16 left-0 mt-2 rounded-lg shadow-xl h-[calc(100vh-160px)] overflow-hidden flex flex-col backdrop-blur-xl bg-[var(--theme-component)] theme-light:bg-[rgba(255, 255, 255, 0.92)] border-none theme-dark:border-t-[1px_solid_rgb(27_27_27/25%)] theme-light:border-t-[1px_solid_#d3d3d340] w-[313px]"
+            className="absolute top-16 left-0 mt-2 rounded-lg shadow-xl h-[calc(100dvh-180px)] max-h-[calc(100vh-160px)] overflow-hidden flex flex-col backdrop-blur-xl bg-[var(--theme-component)] theme-light:bg-[rgba(255, 255, 255, 0.92)] border-none theme-dark:border-t-[1px_solid_rgb(27_27_27/25%)] theme-light:border-t-[1px_solid_#d3d3d340] w-[min(313px,calc(100vw-2rem))]"
             style={{
               zIndex:
                 showImpressionModal || showPartDetailImpressionInput ? 30 : 100,
@@ -759,7 +773,7 @@ const FloatingActionButtons = () => {
       {showRelationshipTypeModal && !selectedPartId && (
         <div
           ref={menuRef}
-          className="absolute top-4 z-50 left-[16px] overflow-visible"
+          className="absolute top-4 z-50 left-[16px] overflow-visible max-w-[calc(100vw-8.5rem)]"
         >
           <div
             className="rounded-full shadow-xl flex items-center overflow-hidden bg-[var(--theme-card)]"
@@ -819,7 +833,9 @@ const FloatingActionButtons = () => {
       <button
         type="button"
         onClick={() => setShowPartsBankDrawer(true)}
-        className="md:hidden fixed bottom-6 right-4 z-[52] w-12 h-12 rounded-full shadow-sm flex items-center justify-center bg-[var(--theme-component)] hover:bg-[var(--theme-component-hover)] text-[var(--theme-button-text)]"
+        className={`md:hidden fixed bottom-6 right-4 z-[52] w-12 h-12 rounded-full shadow-sm flex items-center justify-center bg-[var(--theme-component)] hover:bg-[var(--theme-component-hover)] text-[var(--theme-button-text)] ${
+          selectedPartId ? "hidden" : ""
+        }`}
         title="Parts Bank"
         aria-label="Open Parts Bank"
         data-parts-bank-trigger
@@ -828,15 +844,15 @@ const FloatingActionButtons = () => {
       </button>
 
       {/* Right side: Assistant input and action buttons */}
-      <div className="absolute top-4 right-4 flex flex-row gap-3 items-start z-50">
+      <div className="absolute top-4 right-4 flex flex-row gap-2 md:gap-3 items-start z-50 max-w-[calc(100vw-8.5rem)]">
         {/* Assistant input (hidden when chat open) */}
         <div
           ref={searchInputContainerRef}
-          className="relative w-[320px] pointer-events-auto h-[49px] flex items-center"
+          className="relative w-12 md:w-[320px] pointer-events-auto h-[49px] flex items-center"
         >
           <StudioAssistantButton
             onClick={() => setIsSearchExpanded(true)}
-            placeholder="Ask the Studio Assistant"
+            placeholder={isMobile ? "" : "Ask the Studio Assistant"}
             className={`${
               isSearchExpanded ? "opacity-0 pointer-events-none" : "opacity-100"
             } transition-opacity duration-200`}
@@ -844,7 +860,7 @@ const FloatingActionButtons = () => {
         </div>
 
         {/* Other action buttons */}
-        <div className="flex flex-row gap-3 pointer-events-auto">
+        <div className="flex flex-row gap-2 md:gap-3 pointer-events-auto">
           {buttons
             .filter((b) => b.action !== "action" && b.action !== "options" && b.action !== "settings")
             .map(({ icon, action, label }) => (

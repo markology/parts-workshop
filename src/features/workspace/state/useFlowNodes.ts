@@ -41,6 +41,7 @@ import {
   journalIdsForDeletedNodes,
   nestedImpressionIds,
 } from "./lib/journalIdsForDeletedNodes";
+import { cleanupCanvasAfterNodeRemoval } from "./lib/cleanupDeletedCanvasNodes";
 import { publishLiveCanvas } from "./lib/liveCanvas";
 
 export type NodeActions = ReturnType<typeof useFlowNodes>;
@@ -261,8 +262,15 @@ export const useFlowNodes = () => {
         deleteJournalEntry({ nodeId })
       );
       applyNodeChanges(changes);
+      if (deletedNodes.length === 0) return;
+      setNodes(
+        (prev) => cleanupCanvasAfterNodeRemoval(prev, [], deletedNodes).nodes
+      );
+      setEdges(
+        (prev) => cleanupCanvasAfterNodeRemoval([], prev, deletedNodes).edges
+      );
     },
-    [applyNodeChanges, deleteJournalEntry]
+    [applyNodeChanges, deleteJournalEntry, setEdges, setNodes]
   );
 
   const updateNode = useCallback(
