@@ -38,7 +38,7 @@ export default function WorkspacePage() {
       <VaultUnlockGate>
       <ReactFlowProvider>
         <div 
-          className="PW flex flex-row flex-grow h-[100vh] w-[100vw] overflow-hidden"
+          className="PW flex flex-row flex-grow h-[100dvh] w-full max-w-[100vw] overflow-hidden"
           // style={
           //   darkMode
           //     ? {

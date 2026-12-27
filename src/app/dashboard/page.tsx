@@ -32,6 +32,12 @@ import {
   deleteCanvasMap,
   listCanvasMaps,
 } from "@/lib/canvasAdapter/client";
+import { waitForAllMapSaves } from "@/features/workspace/state/lib/mapSaveCoordinator";
+import {
+  isDashboardCardNavigating,
+  shouldShowDashboardThumbnailImage,
+  waitForDashboardSaves,
+} from "@/features/workspace/state/lib/dashboardThumbnailState";
 
 interface WorkspaceData {
   id: string;
@@ -77,15 +83,30 @@ function WorkspacesPageInner() {
   const [navigatingToWorkspace, setNavigatingToWorkspace] = useState<
     string | null
   >(null);
+  const [failedThumbnailImages, setFailedThumbnailImages] = useState<
+    Record<string, true>
+  >({});
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const savedScrollY = useRef<number>(0);
 
+  useEffect(() => {
+    const resetNavigating = () => setNavigatingToWorkspace(null);
+    resetNavigating();
+    window.addEventListener("pageshow", resetNavigating);
+    return () => window.removeEventListener("pageshow", resetNavigating);
+  }, []);
+
   // Load workspaces from API
   useEffect(() => {
+    let cancelled = false;
+
     const loadWorkspaces = async () => {
       try {
+        await waitForDashboardSaves(() => waitForAllMapSaves());
+        if (cancelled) return;
         const apiWorkspaces = await listCanvasMaps();
+        if (cancelled) return;
 
         // Convert API workspaces to WorkspaceData format
         const formattedWorkspaces: WorkspaceData[] = apiWorkspaces.map(
@@ -122,15 +143,20 @@ function WorkspacesPageInner() {
         );
 
         setWorkspaces(formattedWorkspaces);
+        setError(null);
       } catch (err) {
+        if (cancelled) return;
         console.error("Failed to load workspaces:", err);
         setError("Failed to load workspaces");
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     loadWorkspaces();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleStartSession = async () => {
@@ -527,7 +553,10 @@ function WorkspacesPageInner() {
                     key={workspace.id}
                     data-workspace-tile
                     className={`relative flex h-full cursor-pointer flex-col overflow-hidden rounded-3xl transition-all duration-300 shadow-sm hover:shadow-sm hover:-translate-y-1 ${
-                      navigatingToWorkspace === workspace.id
+                      isDashboardCardNavigating(
+                        navigatingToWorkspace,
+                        workspace.id
+                      )
                         ? "opacity-60 pointer-events-none"
                         : ""
                     } bg-[image:var(--background-gradient)] dark:bg-[image:var(--background-gradient)]`}
@@ -597,13 +626,23 @@ function WorkspacesPageInner() {
                                 key={node.id}
                                 className="rounded-lg overflow-hidden flex items-center justify-center bg-slate-50 dark:bg-[var(--button)]"
                               >
-                                {node.data?.image ? (
+                                {shouldShowDashboardThumbnailImage(
+                                  node.data?.image,
+                                  Boolean(failedThumbnailImages[node.id])
+                                ) ? (
                                   <Image
-                                    src={node.data.image}
+                                    src={node.data?.image as string}
                                     alt={node.data?.label || "Part"}
                                     width={50}
                                     height={50}
+                                    unoptimized
                                     className="w-full h-full object-cover"
+                                    onError={() =>
+                                      setFailedThumbnailImages((prev) => ({
+                                        ...prev,
+                                        [node.id]: true,
+                                      }))
+                                    }
                                   />
                                 ) : (
                                   <span className="text-xs p-1 text-center truncate w-full text-slate-600 dark:text-slate-300">
@@ -718,7 +757,10 @@ function WorkspacesPageInner() {
                       </div>
                     </div>
 
-                    {navigatingToWorkspace === workspace.id && (
+                    {isDashboardCardNavigating(
+                      navigatingToWorkspace,
+                      workspace.id
+                    ) && (
                       <div className="absolute inset-0 flex items-center justify-center rounded-3xl bg-[var(--card)]">
                         <LoadingSpinner variant="spinner" size="lg" />
                       </div>

@@ -631,7 +631,17 @@ export async function listCanvasMaps(): Promise<DecryptedMapListItem[]> {
     let snapshot: CanvasSnapshot;
     if (record.legacyPlaintext && !record.ciphertext) {
       snapshot = normalizeCanvasSnapshot(record.legacyPlaintext);
-      await saveCanvasMap(record.id, snapshot, null);
+      try {
+        await saveCanvasMap(record.id, snapshot, null);
+      } catch (error) {
+        if (!(error instanceof StaleMapSaveError)) throw error;
+        const refreshed = await fetchEncryptedMap(record.id);
+        rememberWrappedMapKey(refreshed.id, refreshed.wrappedMapKey);
+        snapshot =
+          refreshed.legacyPlaintext && !refreshed.ciphertext
+            ? normalizeCanvasSnapshot(refreshed.legacyPlaintext)
+            : await decryptEncryptedCanvas(refreshed);
+      }
     } else {
       snapshot = await decryptEncryptedCanvas(record);
     }
