@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { readFileSync } from "fs";
 import { join } from "path";
+import { requireAiAccess } from "@/lib/ai/authGuard";
 import { requireOpenAI } from "@/lib/openaiGuard";
 
 interface ImpressionItem {
@@ -18,6 +19,9 @@ interface ExtractedImpressions {
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") return res.status(405).end();
+
+  const access = await requireAiAccess(req, res);
+  if (!access) return;
 
   const openai = requireOpenAI(res);
   if (!openai) return;

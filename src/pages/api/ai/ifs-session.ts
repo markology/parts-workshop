@@ -1,10 +1,14 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { runIfsTurnStream } from "@/lib/aiSession";
+import { requireAiAccess } from "@/lib/ai/authGuard";
 import { requireOpenAI } from "@/lib/openaiGuard";
 // import { applyPatch } from "@/server/applyPatch"; // we'll stub first
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") return res.status(405).end();
+
+  const access = await requireAiAccess(req, res);
+  if (!access) return;
 
   if (!requireOpenAI(res)) return;
   

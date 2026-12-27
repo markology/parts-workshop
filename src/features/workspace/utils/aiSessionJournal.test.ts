@@ -42,14 +42,11 @@ describe("ai session journal content", () => {
     const session = createFreeformAiSessionContent("The critic is loud.");
     expect(session).not.toBeNull();
     expect(session?.optionId).toBe("freeform");
-    expect(session?.messages).toHaveLength(2);
+    expect(session?.messages).toHaveLength(1);
     expect(session?.messages[0]).toMatchObject({
       role: "user",
       text: "The critic is loud.",
     });
-    expect(session?.messages[1]?.text).toBe(
-      stubGuideReply("The critic is loud.")
-    );
     expect(createFreeformAiSessionContent("   ")).toBeNull();
   });
 

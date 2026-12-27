@@ -1,0 +1,182 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubGuideReply } from "@/features/workspace/utils/aiSessionJournal";
+import { completeTensionSessionTurn, type AiTurnInput } from "./provider";
+
+const ENV_KEYS = [
+  "AI_PROVIDER",
+  "AI_MODEL",
+  "OPENAI_API_KEY",
+  "ANTHROPIC_API_KEY",
+  "XAI_API_KEY",
+] as const;
+
+const originalEnv: Record<string, string | undefined> = {};
+
+const input: AiTurnInput = {
+  optionId: "get-the-story",
+  tensionTitle: "Push / Pull",
+  parts: [
+    {
+      label: "Inner Critic",
+      tensionDescription: "Critic pushes for more productivity",
+    },
+  ],
+  messages: [
+    { role: "guide", text: "Let's get the story of this tension." },
+    { role: "user", text: "The critic is loud today." },
+  ],
+};
+
+function jsonResponse(body: unknown, ok = true): Response {
+  return {
+    ok,
+    json: async () => body,
+  } as Response;
+}
+
+describe("completeTensionSessionTurn", () => {
+  beforeEach(() => {
+    for (const key of ENV_KEYS) {
+      originalEnv[key] = process.env[key];
+      delete process.env[key];
+    }
+  });
+
+  afterEach(() => {
+    for (const key of ENV_KEYS) {
+      if (originalEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = originalEnv[key];
+    }
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("falls back to the stub when no provider key is set", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await completeTensionSessionTurn(input);
+
+    expect(result).toEqual({
+      reply: stubGuideReply("The critic is loud today."),
+      provider: "stub",
+      model: "stub",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the stub when the selected provider key is missing", async () => {
+    process.env.AI_PROVIDER = "openai";
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await completeTensionSessionTurn(input);
+
+    expect(result.provider).toBe("stub");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("calls OpenAI chat completions with the mapped session messages", async () => {
+    process.env.AI_PROVIDER = "OpenAI";
+    process.env.OPENAI_API_KEY = "test-openai-key";
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        choices: [{ message: { content: "What is the critic protecting?" } }],
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await completeTensionSessionTurn(input);
+
+    expect(result).toEqual({
+      reply: "What is the critic protecting?",
+      provider: "openai",
+      model: "gpt-4o-mini",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.openai.com/v1/chat/completions");
+    expect(init.method).toBe("POST");
+    expect((init.headers as Record<string, string>).Authorization).toBe(
+      "Bearer test-openai-key"
+    );
+    const body = JSON.parse(String(init.body)) as {
+      model: string;
+      messages: Array<{ role: string; content: string }>;
+    };
+    expect(body.model).toBe("gpt-4o-mini");
+    expect(body.messages[0]?.role).toBe("system");
+    expect(body.messages[0]?.content).toContain("get the story");
+    expect(body.messages[0]?.content).toContain("Inner Critic");
+    expect(body.messages[1]).toEqual({
+      role: "assistant",
+      content: "Let's get the story of this tension.",
+    });
+    expect(body.messages[2]).toEqual({
+      role: "user",
+      content: "The critic is loud today.",
+    });
+  });
+
+  it("calls the Anthropic Messages API with a separate system prompt", async () => {
+    process.env.AI_PROVIDER = "anthropic";
+    process.env.ANTHROPIC_API_KEY = "test-anthropic-key";
+    process.env.AI_MODEL = "claude-test-model";
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        content: [{ type: "text", text: "Where do you feel this pull?" }],
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await completeTensionSessionTurn(input);
+
+    expect(result).toEqual({
+      reply: "Where do you feel this pull?",
+      provider: "anthropic",
+      model: "claude-test-model",
+    });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.anthropic.com/v1/messages");
+    expect((init.headers as Record<string, string>)["x-api-key"]).toBe(
+      "test-anthropic-key"
+    );
+    const body = JSON.parse(String(init.body)) as {
+      model: string;
+      system: string;
+      messages: Array<{ role: string; content: string }>;
+    };
+    expect(body.model).toBe("claude-test-model");
+    expect(body.system).toContain("Push / Pull");
+    expect(body.messages).toEqual([
+      { role: "assistant", content: "Let's get the story of this tension." },
+      { role: "user", content: "The critic is loud today." },
+    ]);
+  });
+
+  it("calls the xAI OpenAI-compatible chat completions endpoint", async () => {
+    process.env.AI_PROVIDER = "xai";
+    process.env.XAI_API_KEY = "test-xai-key";
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        choices: [{ message: { content: "What else comes up?" } }],
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await completeTensionSessionTurn(input);
+
+    expect(result).toEqual({
+      reply: "What else comes up?",
+      provider: "xai",
+      model: "grok-4-fast-non-reasoning",
+    });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.x.ai/v1/chat/completions");
+    expect((init.headers as Record<string, string>).Authorization).toBe(
+      "Bearer test-xai-key"
+    );
+    const body = JSON.parse(String(init.body)) as { model: string };
+    expect(body.model).toBe("grok-4-fast-non-reasoning");
+  });
+});

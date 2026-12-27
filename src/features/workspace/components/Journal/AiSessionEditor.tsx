@@ -3,41 +3,90 @@
 import { useMemo, useState } from "react";
 import { useTheme } from "@/features/workspace/hooks/useTheme";
 import {
-  appendAiSessionTurn,
+  aiSessionContentText,
+  appendAiSessionGuideTurn,
+  appendAiSessionUserTurn,
+  lastAiSessionMessage,
   parseAiSessionContent,
   serializeAiSessionContent,
-  aiSessionContentText,
   type AiSessionContent,
 } from "@/features/workspace/utils/aiSessionJournal";
+import { requestTensionSessionTurn } from "@/features/workspace/utils/aiPreferencesClient";
+import type { TensionSessionSlice } from "@/features/workspace/utils/tensionSessionSlice";
+import AiOptInGate from "./components/AiOptInGate";
 
 interface AiSessionEditorProps {
   content: string | null;
   onContentChange: (data: { json: string; text: string }) => void;
   distractionFree?: boolean;
+  tensionSlice: TensionSessionSlice;
+  aiEnabled: boolean;
+  prefsLoading: boolean;
+  enablingAi: boolean;
+  prefsError?: string | null;
+  onEnableAi: () => void;
 }
 
 export default function AiSessionEditor({
   content,
   onContentChange,
   distractionFree = false,
+  tensionSlice,
+  aiEnabled,
+  prefsLoading,
+  enablingAi,
+  prefsError = null,
+  onEnableAi,
 }: AiSessionEditorProps) {
   const theme = useTheme();
   const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [turnError, setTurnError] = useState<string | null>(null);
 
   const session = useMemo<AiSessionContent | null>(
     () => parseAiSessionContent(content),
     [content]
   );
 
-  const handleSend = () => {
-    if (!session) return;
-    const next = appendAiSessionTurn(session, draft);
-    if (next === session) return;
+  const persist = (next: AiSessionContent) => {
     onContentChange({
       json: serializeAiSessionContent(next),
       text: aiSessionContentText(next),
     });
-    setDraft("");
+  };
+
+  const requestGuideReply = async (next: AiSessionContent) => {
+    setSending(true);
+    setTurnError(null);
+    try {
+      const result = await requestTensionSessionTurn({
+        optionId: next.optionId,
+        tensionTitle: tensionSlice.tensionTitle,
+        parts: tensionSlice.parts,
+        messages: next.messages.map((message) => ({
+          role: message.role,
+          text: message.text,
+        })),
+      });
+      persist(appendAiSessionGuideTurn(next, result.reply));
+    } catch {
+      setTurnError("The guide could not reply. Your message is still here.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleSend = async () => {
+    if (!session || sending || !aiEnabled) return;
+    const last = lastAiSessionMessage(session);
+    const retrying = last?.role === "user" && !draft.trim();
+    const next = retrying
+      ? session
+      : appendAiSessionUserTurn(session, draft);
+    if (next === session && !retrying) return;
+    persist(next);
+    if (!retrying) setDraft("");
+    await requestGuideReply(next);
   };
 
   if (!session) {
@@ -50,6 +99,33 @@ export default function AiSessionEditor({
       </div>
     );
   }
+
+  if (prefsLoading) {
+    return (
+      <div
+        className="flex h-full items-center justify-center p-6 text-sm"
+        style={{ color: theme.textMuted, backgroundColor: theme.card }}
+      >
+        Checking AI settings…
+      </div>
+    );
+  }
+
+  if (!aiEnabled) {
+    return (
+      <div className="h-full" style={{ backgroundColor: theme.card }}>
+        <AiOptInGate
+          enabling={enablingAi}
+          error={prefsError}
+          onEnable={onEnableAi}
+        />
+      </div>
+    );
+  }
+
+  const last = lastAiSessionMessage(session);
+  const canRetry = last?.role === "user" && !sending;
+  const canSend = Boolean(draft.trim()) || canRetry;
 
   return (
     <div
@@ -70,9 +146,6 @@ export default function AiSessionEditor({
           >
             {session.title}
           </h3>
-          <p className="mt-2 text-xs" style={{ color: theme.textMuted }}>
-            Stubbed session. No AI provider is connected yet.
-          </p>
         </div>
       )}
 
@@ -98,6 +171,11 @@ export default function AiSessionEditor({
             </div>
           );
         })}
+        {sending && (
+          <p className="text-xs" style={{ color: theme.textMuted }}>
+            Waiting for a reply…
+          </p>
+        )}
       </div>
 
       <div
@@ -110,11 +188,12 @@ export default function AiSessionEditor({
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
-              handleSend();
+              void handleSend();
             }
           }}
           placeholder="Write what comes up..."
           rows={3}
+          disabled={sending}
           className="w-full resize-none rounded-lg border px-4 py-3 text-sm focus:outline-none"
           style={{
             borderColor: theme.border,
@@ -122,18 +201,26 @@ export default function AiSessionEditor({
             color: theme.textPrimary,
           }}
         />
+        {turnError && (
+          <p className="mt-2 text-xs" style={{ color: theme.textMuted }}>
+            {turnError}
+          </p>
+        )}
+        <p className="mt-2 text-xs" style={{ color: theme.textMuted }}>
+          Encrypted and never used to train AI. Only this session is shared.
+        </p>
         <div className="mt-3 flex justify-end">
           <button
             type="button"
-            onClick={handleSend}
-            disabled={!draft.trim()}
+            onClick={() => void handleSend()}
+            disabled={!canSend || sending}
             className="rounded-full px-4 py-1.5 text-xs font-semibold shadow-sm disabled:opacity-50"
             style={{
-              backgroundColor: draft.trim() ? theme.info : theme.button,
-              color: draft.trim() ? "white" : theme.textMuted,
+              backgroundColor: canSend && !sending ? theme.info : theme.button,
+              color: canSend && !sending ? "white" : theme.textMuted,
             }}
           >
-            Send
+            {sending ? "Sending…" : canRetry && !draft.trim() ? "Try again" : "Send"}
           </button>
         </div>
       </div>
