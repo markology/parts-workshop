@@ -10,7 +10,7 @@ export async function fetchAiPreferences(): Promise<AiPreferences> {
   }
   const data = (await res.json()) as Partial<AiPreferences>;
   return {
-    aiEnabled: data.aiEnabled === true,
+    aiEnabled: data.aiEnabled !== false,
     configuredProvider:
       data.configuredProvider === "openai" ||
       data.configuredProvider === "anthropic" ||

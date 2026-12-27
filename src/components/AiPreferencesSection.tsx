@@ -11,7 +11,7 @@ import {
 export default function AiPreferencesSection() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [aiEnabled, setAiEnabled] = useState(false);
+  const [aiEnabled, setAiEnabled] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,8 +53,8 @@ export default function AiPreferencesSection() {
             AI sessions
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            AI is off by default. When it is on, only the active tension and
-            session text are sent for a reply.
+            Encrypted and never used to train AI. Turn off anytime for an
+            AI-free workspace.
           </p>
         </div>
       </div>

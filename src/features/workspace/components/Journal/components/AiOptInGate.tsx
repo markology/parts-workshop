@@ -48,15 +48,14 @@ export default function AiOptInGate({
                 className="text-xl font-semibold mb-2"
                 style={{ color: theme.textPrimary }}
               >
-                AI is off
+                AI is turned off
               </h3>
               <p
                 className="text-sm leading-relaxed"
                 style={{ color: theme.textSecondary }}
               >
-                AI stays off unless you turn it on. If you enable it, only this
-                tension and the text in this session are sent for a reply. The
-                rest of your map and other journal entries stay on this device.
+                AI is turned off in Account settings. You can turn it back on
+                whenever you want a guided session.
               </p>
               {error && (
                 <p className="mt-3 text-sm" style={{ color: theme.textMuted }}>
@@ -73,7 +72,7 @@ export default function AiOptInGate({
                   color: "white",
                 }}
               >
-                {enabling ? "Enabling…" : "Enable AI"}
+                {enabling ? "Turning on…" : "Turn AI back on"}
               </button>
             </div>
           </div>

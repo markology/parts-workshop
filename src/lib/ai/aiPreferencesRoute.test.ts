@@ -44,7 +44,7 @@ describe("GET/PATCH /api/account/ai-preferences", () => {
     expect(res.body).toEqual({ error: "Unauthorized" });
   });
 
-  it("GET returns aiEnabled false by default and never exposes secrets", async () => {
+  it("GET returns aiEnabled true by default and never exposes secrets", async () => {
     getServerSession.mockResolvedValue({ user: { id: "user-1" } });
     findUnique.mockResolvedValue({
       preferences: { theme: "dark", journalSort: "recent" },
@@ -56,10 +56,27 @@ describe("GET/PATCH /api/account/ai-preferences", () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({
-      aiEnabled: false,
+      aiEnabled: true,
       configuredProvider: "stub",
     });
     expect(JSON.stringify(res.body)).not.toMatch(/key|secret|token/i);
+  });
+
+  it("GET returns aiEnabled false when the user turned AI off", async () => {
+    getServerSession.mockResolvedValue({ user: { id: "user-1" } });
+    findUnique.mockResolvedValue({
+      preferences: { theme: "dark", aiEnabled: false },
+    });
+    const handler = (await import("@/pages/api/account/ai-preferences")).default;
+    const res = createMockRes();
+
+    await handler(createMockReq({ method: "GET" }), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({
+      aiEnabled: false,
+      configuredProvider: "stub",
+    });
   });
 
   it("PATCH merges aiEnabled without wiping other preference keys", async () => {

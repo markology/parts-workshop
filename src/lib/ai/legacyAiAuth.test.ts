@@ -67,7 +67,26 @@ describe("legacy AI routes auth and opt-in", () => {
       expect(requireOpenAI).not.toHaveBeenCalled();
     });
 
-    it(`${route.name} rejects non-opted-in requests before OpenAI`, async () => {
+    it(`${route.name} allows a logged-in user when aiEnabled is unset`, async () => {
+      getServerSession.mockResolvedValue({
+        user: { id: "user-1", email: "a@example.com" },
+      });
+      findUnique.mockResolvedValue({
+        preferences: null,
+        email: "a@example.com",
+      });
+      requireOpenAI.mockReturnValue(null);
+      const handler = (await route.load()).default;
+      const res = createMockRes();
+
+      await handler(createMockReq({ method: "POST", body: {} }), res);
+
+      expect(requireOpenAI).toHaveBeenCalled();
+      expect(res.statusCode).not.toBe(401);
+      expect(res.statusCode).not.toBe(403);
+    });
+
+    it(`${route.name} rejects requests when AI is explicitly turned off`, async () => {
       getServerSession.mockResolvedValue({
         user: { id: "user-1", email: "a@example.com" },
       });

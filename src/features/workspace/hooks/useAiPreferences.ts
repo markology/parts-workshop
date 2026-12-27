@@ -20,7 +20,7 @@ export function useAiPreferences(enabled: boolean) {
       const next = await fetchAiPreferences();
       setPrefs(next);
     } catch {
-      setPrefs({ aiEnabled: false, configuredProvider: "stub" });
+      setPrefs({ aiEnabled: true, configuredProvider: "stub" });
       setError("Could not load AI settings.");
     } finally {
       setLoading(false);

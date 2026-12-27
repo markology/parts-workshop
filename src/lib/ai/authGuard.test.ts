@@ -39,7 +39,7 @@ describe("requireAiAccess", () => {
     expect(findUnique).not.toHaveBeenCalled();
   });
 
-  it("returns 403 AI_OPT_IN_REQUIRED when aiEnabled is missing", async () => {
+  it("passes by default when aiEnabled is unset", async () => {
     getServerSession.mockResolvedValue({
       user: { id: "user-1", email: "a@example.com" },
     });
@@ -49,12 +49,8 @@ describe("requireAiAccess", () => {
 
     const access = await requireAiAccess(createMockReq(), res);
 
-    expect(access).toBeNull();
-    expect(res.statusCode).toBe(403);
-    expect(res.body).toEqual({
-      error: "AI features require opt-in",
-      code: "AI_OPT_IN_REQUIRED",
-    });
+    expect(access).toEqual({ userId: "user-1", email: "a@example.com" });
+    expect(res.statusCode).toBe(200);
   });
 
   it("returns 403 AI_OPT_IN_REQUIRED when aiEnabled is false", async () => {

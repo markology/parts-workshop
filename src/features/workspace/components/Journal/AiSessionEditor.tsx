@@ -146,9 +146,6 @@ export default function AiSessionEditor({
           >
             {session.title}
           </h3>
-          <p className="mt-2 text-xs" style={{ color: theme.textMuted }}>
-            Only this tension and these session messages are sent for a reply.
-          </p>
         </div>
       )}
 
@@ -209,6 +206,9 @@ export default function AiSessionEditor({
             {turnError}
           </p>
         )}
+        <p className="mt-2 text-xs" style={{ color: theme.textMuted }}>
+          Encrypted and never used to train AI. Only this session is shared.
+        </p>
         <div className="mt-3 flex justify-end">
           <button
             type="button"

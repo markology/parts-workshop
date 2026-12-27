@@ -5,9 +5,10 @@ export type UserPreferences = {
   [key: string]: unknown;
 };
 
+/** AI is on unless the user explicitly turned it off. */
 export function isAiEnabled(preferences: unknown): boolean {
   return (
-    (preferences as { aiEnabled?: boolean } | null)?.aiEnabled === true
+    (preferences as { aiEnabled?: boolean } | null)?.aiEnabled !== false
   );
 }
 

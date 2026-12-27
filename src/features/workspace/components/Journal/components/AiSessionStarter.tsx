@@ -168,6 +168,9 @@ export default function AiSessionStarter({
               {turnError}
             </p>
           )}
+          <p className="mt-2 text-xs" style={{ color: theme.textMuted }}>
+            Encrypted and never used to train AI. Only this session is shared.
+          </p>
         </div>
       </div>
     </div>

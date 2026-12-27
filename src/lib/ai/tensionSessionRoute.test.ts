@@ -33,12 +33,33 @@ describe("POST /api/ai/tension-session", () => {
     completeTensionSessionTurn.mockReset();
   });
 
-  it("returns 403 when the user has not opted in", async () => {
+  it("returns 401 when the request is unauthenticated", async () => {
+    getServerSession.mockResolvedValue(null);
+    const handler = (await import("@/pages/api/ai/tension-session")).default;
+    const res = createMockRes();
+
+    await handler(
+      createMockReq({
+        method: "POST",
+        body: {
+          optionId: "freeform",
+          messages: [{ role: "user", text: "Hello" }],
+        },
+      }),
+      res
+    );
+
+    expect(res.statusCode).toBe(401);
+    expect(res.body).toEqual({ error: "Unauthorized" });
+    expect(completeTensionSessionTurn).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 when the user has explicitly turned AI off", async () => {
     getServerSession.mockResolvedValue({
       user: { id: "user-1", email: "a@example.com" },
     });
     findUnique.mockResolvedValue({
-      preferences: {},
+      preferences: { aiEnabled: false },
       email: "a@example.com",
     });
     const handler = (await import("@/pages/api/ai/tension-session")).default;
@@ -63,12 +84,12 @@ describe("POST /api/ai/tension-session", () => {
     expect(completeTensionSessionTurn).not.toHaveBeenCalled();
   });
 
-  it("returns the adapter reply for an opted-in user", async () => {
+  it("returns the adapter reply by default when aiEnabled is unset", async () => {
     getServerSession.mockResolvedValue({
       user: { id: "user-1", email: "a@example.com" },
     });
     findUnique.mockResolvedValue({
-      preferences: { aiEnabled: true },
+      preferences: {},
       email: "a@example.com",
     });
     completeTensionSessionTurn.mockResolvedValue({

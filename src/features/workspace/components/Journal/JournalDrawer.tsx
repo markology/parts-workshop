@@ -810,7 +810,7 @@ export default function JournalDrawer(
                         onBackToNewEntry={handleBackToNewEntry}
                         onSelectOption={handleStartAiSessionOption}
                         onStartFreeform={handleStartFreeformAiSession}
-                        aiEnabled={aiPrefs?.aiEnabled === true}
+                        aiEnabled={aiPrefs?.aiEnabled !== false}
                         prefsLoading={aiPrefsLoading}
                         enablingAi={aiPrefsSaving}
                         startingFreeform={startingFreeformAiSession}
@@ -824,7 +824,7 @@ export default function JournalDrawer(
                         onContentChange={setJournalData}
                         distractionFree={distractionFree}
                         tensionSlice={tensionSlice}
-                        aiEnabled={aiPrefs?.aiEnabled === true}
+                        aiEnabled={aiPrefs?.aiEnabled !== false}
                         prefsLoading={aiPrefsLoading}
                         enablingAi={aiPrefsSaving}
                         prefsError={aiPrefsError}
