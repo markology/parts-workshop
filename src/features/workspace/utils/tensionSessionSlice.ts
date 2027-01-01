@@ -6,6 +6,8 @@ import type {
 export type TensionSessionPartSlice = {
   label: string;
   tensionDescription?: string;
+  role?: string;
+  notes?: string;
 };
 
 export type TensionSessionSlice = {
@@ -33,9 +35,26 @@ export function tensionSessionSliceFromNode(
         connectedNode.part?.data?.name?.trim() ||
         "Unnamed Part";
       const description = connectedNode.tensionDescription?.trim();
+      const partData = connectedNode.part?.data;
+      const customRole =
+        typeof partData?.customPartType === "string"
+          ? partData.customPartType.trim()
+          : "";
+      const role =
+        partData?.partType === "custom"
+          ? customRole || "custom"
+          : typeof partData?.partType === "string"
+            ? partData.partType.trim()
+            : "";
+      const notes =
+        typeof partData?.scratchpad === "string"
+          ? partData.scratchpad.trim()
+          : "";
       return {
         label,
         tensionDescription: description || undefined,
+        role: role || undefined,
+        notes: notes || undefined,
       };
     }),
   };

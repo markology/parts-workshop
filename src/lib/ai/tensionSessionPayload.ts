@@ -6,6 +6,8 @@ export const TENSION_SESSION_LIMITS = {
   maxParts: 12,
   maxLabelLength: 200,
   maxDescriptionLength: 1000,
+  maxRoleLength: 80,
+  maxNotesLength: 1000,
   maxOptionIdLength: 64,
   maxTitleLength: 200,
 } as const;
@@ -106,7 +108,29 @@ export function parseTensionSessionPayload(
         }
         tensionDescription = trimmed || undefined;
       }
-      parts.push({ label, tensionDescription });
+      let role: string | undefined;
+      if (part.role !== undefined && part.role !== null) {
+        if (typeof part.role !== "string") {
+          return { ok: false, error: "Invalid part role" };
+        }
+        const trimmed = part.role.trim();
+        if (trimmed.length > TENSION_SESSION_LIMITS.maxRoleLength) {
+          return { ok: false, error: "Part role is too long" };
+        }
+        role = trimmed || undefined;
+      }
+      let notes: string | undefined;
+      if (part.notes !== undefined && part.notes !== null) {
+        if (typeof part.notes !== "string") {
+          return { ok: false, error: "Invalid part notes" };
+        }
+        const trimmed = part.notes.trim();
+        if (trimmed.length > TENSION_SESSION_LIMITS.maxNotesLength) {
+          return { ok: false, error: "Part notes are too long" };
+        }
+        notes = trimmed || undefined;
+      }
+      parts.push({ label, tensionDescription, role, notes });
     }
   }
 

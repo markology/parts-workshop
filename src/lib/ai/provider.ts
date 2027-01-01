@@ -5,10 +5,17 @@ import {
 } from "@/lib/ai/preferences";
 import { buildTensionSessionSystemPrompt } from "@/lib/ai/tensionPrompt";
 
+export type AiTurnPart = {
+  label: string;
+  tensionDescription?: string;
+  role?: string;
+  notes?: string;
+};
+
 export type AiTurnInput = {
   optionId: string;
   tensionTitle?: string;
-  parts?: Array<{ label: string; tensionDescription?: string }>;
+  parts?: AiTurnPart[];
   messages: Array<{ role: "guide" | "user"; text: string }>;
 };
 
@@ -18,8 +25,13 @@ export type AiTurnResult = {
   model: string;
 };
 
+export const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
+export const DEFAULT_OPENAI_MODEL = "gpt-6.2-sol";
+export const OPENAI_MAX_OUTPUT_TOKENS = 4096;
+export const OPENAI_REASONING_EFFORT = "low";
+
 const DEFAULT_MODELS: Record<Exclude<AiProviderName, "stub">, string> = {
-  openai: "gpt-4o-mini",
+  openai: DEFAULT_OPENAI_MODEL,
   anthropic: "claude-sonnet-4-20250514",
   xai: "grok-4-fast-non-reasoning",
 };
@@ -42,16 +54,23 @@ function stubTurn(input: AiTurnInput): AiTurnResult {
   };
 }
 
+function conversationMessages(input: AiTurnInput): Array<{
+  role: "assistant" | "user";
+  content: string;
+}> {
+  return input.messages.map((message) => ({
+    role: message.role === "guide" ? ("assistant" as const) : ("user" as const),
+    content: message.text,
+  }));
+}
+
 function chatMessages(input: AiTurnInput): Array<{
   role: "system" | "assistant" | "user";
   content: string;
 }> {
   return [
     { role: "system", content: buildTensionSessionSystemPrompt(input) },
-    ...input.messages.map((message) => ({
-      role: message.role === "guide" ? ("assistant" as const) : ("user" as const),
-      content: message.text,
-    })),
+    ...conversationMessages(input),
   ];
 }
 
@@ -63,7 +82,32 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-function extractOpenAiReply(payload: unknown): string | null {
+export function buildOpenAiResponsesBody(params: {
+  model: string;
+  input: AiTurnInput;
+}): {
+  model: string;
+  input: Array<{ role: "developer" | "assistant" | "user"; content: string }>;
+  max_output_tokens: number;
+  store: false;
+  reasoning: { effort: string };
+} {
+  return {
+    model: params.model,
+    input: [
+      {
+        role: "developer",
+        content: buildTensionSessionSystemPrompt(params.input),
+      },
+      ...conversationMessages(params.input),
+    ],
+    max_output_tokens: OPENAI_MAX_OUTPUT_TOKENS,
+    store: false,
+    reasoning: { effort: OPENAI_REASONING_EFFORT },
+  };
+}
+
+function extractOpenAiChatReply(payload: unknown): string | null {
   if (!payload || typeof payload !== "object") return null;
   const choices = (payload as { choices?: unknown }).choices;
   if (!Array.isArray(choices) || choices.length === 0) return null;
@@ -71,6 +115,47 @@ function extractOpenAiReply(payload: unknown): string | null {
   return typeof message?.content === "string" && message.content.trim()
     ? message.content.trim()
     : null;
+}
+
+export function extractOpenAiResponsesReply(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const record = payload as {
+    output?: unknown;
+    output_text?: unknown;
+    status?: unknown;
+  };
+
+  if (typeof record.output_text === "string" && record.output_text.trim()) {
+    return record.output_text.trim();
+  }
+
+  const output = Array.isArray(record.output) ? record.output : [];
+  const messageItems = output.filter(
+    (item) =>
+      item &&
+      typeof item === "object" &&
+      (item as { type?: unknown }).type === "message"
+  ) as Array<{ phase?: unknown; content?: unknown }>;
+  const visible = messageItems.filter((item) => item.phase !== "commentary");
+  const text = visible
+    .map((item) => {
+      const content = Array.isArray(item.content) ? item.content : [];
+      return content
+        .map((block) =>
+          block &&
+          typeof block === "object" &&
+          (block as { type?: unknown }).type === "output_text" &&
+          typeof (block as { text?: unknown }).text === "string"
+            ? (block as { text: string }).text
+            : ""
+        )
+        .join("");
+    })
+    .filter((value) => value.trim().length > 0)
+    .join("\n\n")
+    .trim();
+
+  return text || null;
 }
 
 function extractAnthropicReply(payload: unknown): string | null {
@@ -89,6 +174,42 @@ function extractAnthropicReply(payload: unknown): string | null {
     .filter((text) => text.trim().length > 0);
   const joined = texts.join("\n").trim();
   return joined || null;
+}
+
+async function completeOpenAiResponses(params: {
+  apiKey: string;
+  model: string;
+  input: AiTurnInput;
+}): Promise<string> {
+  const response = await fetch(OPENAI_RESPONSES_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${params.apiKey}`,
+    },
+    body: JSON.stringify(
+      buildOpenAiResponsesBody({ model: params.model, input: params.input })
+    ),
+  });
+
+  if (!response.ok) {
+    throw new Error("AI provider request failed");
+  }
+
+  const payload = await readJson(response);
+  const status =
+    payload && typeof payload === "object"
+      ? (payload as { status?: unknown }).status
+      : null;
+  if (typeof status === "string" && status !== "completed") {
+    throw new Error("AI provider returned an incomplete reply");
+  }
+
+  const reply = extractOpenAiResponsesReply(payload);
+  if (!reply) {
+    throw new Error("AI provider returned an empty reply");
+  }
+  return reply;
 }
 
 async function completeOpenAiCompatible(params: {
@@ -115,7 +236,7 @@ async function completeOpenAiCompatible(params: {
     throw new Error("AI provider request failed");
   }
 
-  const reply = extractOpenAiReply(await readJson(response));
+  const reply = extractOpenAiChatReply(await readJson(response));
   if (!reply) {
     throw new Error("AI provider returned an empty reply");
   }
@@ -138,10 +259,7 @@ async function completeAnthropic(params: {
       model: params.model,
       max_tokens: 500,
       system: buildTensionSessionSystemPrompt(params.input),
-      messages: params.input.messages.map((message) => ({
-        role: message.role === "guide" ? "assistant" : "user",
-        content: message.text,
-      })),
+      messages: conversationMessages(params.input),
     }),
   });
 
@@ -167,8 +285,7 @@ export async function completeTensionSessionTurn(
   const model = process.env.AI_MODEL?.trim() || DEFAULT_MODELS[provider];
 
   if (provider === "openai") {
-    const reply = await completeOpenAiCompatible({
-      url: "https://api.openai.com/v1/chat/completions",
+    const reply = await completeOpenAiResponses({
       apiKey: process.env.OPENAI_API_KEY!.trim(),
       model,
       input,
