@@ -38,7 +38,19 @@ Open [http://localhost:3000/login](http://localhost:3000/login):
 
 You should land on the dashboard with **Sample IFS Map — Critic & Protector**. Open it to see parts, a tension, impressions, and journal entries.
 
-Google sign-in only appears if `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Without `OPENAI_API_KEY`, AI routes return a clear “not configured” response instead of crashing. Without `NEXT_PUBLIC_POSTHOG_KEY`, analytics is skipped.
+Google sign-in only appears if `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Tension-session AI uses a local stub when the selected provider key is missing, so local setup does not need OpenAI. Other AI routes still need `OPENAI_API_KEY`. Without `NEXT_PUBLIC_POSTHOG_KEY`, analytics is skipped.
+
+### Tension-session AI
+
+“Get the story” and “Work toward resolution” use the tuned guide prompts in `src/lib/ai/prompts/`. The OpenAI adapter calls the Responses API.
+
+| Variable | Production value |
+|----------|------------------|
+| `AI_PROVIDER` | `openai` |
+| `AI_MODEL` | `gpt-6.2-sol` |
+| `OPENAI_API_KEY` | Your OpenAI key |
+
+If `AI_PROVIDER=openai` is set and `OPENAI_API_KEY` is missing, the app falls back to the stub so local development still works. Anthropic and xAI stay available through `AI_PROVIDER` plus their own keys.
 
 ### Useful scripts
 
@@ -67,7 +79,8 @@ That removes the Docker volume, brings Postgres back, migrates, and re-seeds. Yo
 | Port 5432 already in use | Stop the other Postgres, or change the host port in `docker-compose.yml` and `DATABASE_URL` |
 | Login fails after schema changes | `pnpm db:reset` then try `local@parts.studio` / `localdev123` again |
 | `NEXTAUTH` / session weirdness | Confirm `NEXTAUTH_URL=http://localhost:3000` and restart `pnpm dev` |
-| AI features fail | Expected without `OPENAI_API_KEY` — add a key to `.env` only if you need them |
+| Tension-session AI uses stub replies | Expected without a provider key. Set `AI_PROVIDER=openai`, `AI_MODEL=gpt-6.2-sol`, and `OPENAI_API_KEY` to call OpenAI. |
+| Other AI features fail | Expected without `OPENAI_API_KEY` — add a key to `.env` only if you need them |
 
 See `.env.example` for every variable and which ones are required locally.
 

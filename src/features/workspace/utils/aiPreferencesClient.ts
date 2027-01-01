@@ -38,7 +38,12 @@ export async function patchAiPreferences(
 export async function requestTensionSessionTurn(input: {
   optionId: string;
   tensionTitle?: string;
-  parts?: Array<{ label: string; tensionDescription?: string }>;
+  parts?: Array<{
+    label: string;
+    tensionDescription?: string;
+    role?: string;
+    notes?: string;
+  }>;
   messages: Array<{ role: "guide" | "user"; text: string }>;
 }): Promise<{ reply: string; provider: string; model: string }> {
   const res = await fetch("/api/ai/tension-session", {

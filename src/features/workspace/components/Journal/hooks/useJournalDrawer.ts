@@ -93,6 +93,10 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
   const [pendingEntryToSwitch, setPendingEntryToSwitch] =
     useState<JournalEntry | null>(null);
   const aiSessionSaveInFlight = useRef(false);
+  const journalViewEpoch = useRef(0);
+  const bumpJournalViewEpoch = () => {
+    journalViewEpoch.current += 1;
+  };
   const [startingFreeformAiSession, setStartingFreeformAiSession] =
     useState(false);
   const [aiTurnError, setAiTurnError] = useState<string | null>(null);
@@ -249,6 +253,8 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
   useEffect(() => {
     if (!isOpen || !journalTarget) return;
 
+    bumpJournalViewEpoch();
+
     if (
       journalTarget.type === "node" &&
       (journalTarget.startAiSessionStarter || journalTarget.startAiSession)
@@ -366,15 +372,18 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
           return false;
         }
 
+        const contentJsonToSave = journalDataJson;
+        const contentTextToSave = journalDataText || "";
+
         const aiSession =
           journalMode === "aiSession"
-            ? parseAiSessionContent(journalDataJson)
+            ? parseAiSessionContent(contentJsonToSave)
             : null;
 
         const saveData = {
           nodeId,
-          contentJson: journalDataJson,
-          contentText: journalDataText,
+          contentJson: contentJsonToSave,
+          contentText: contentTextToSave,
           title: aiSession?.title, // Don't save empty title
           entryId:
             options?.createNewVersion || !activeEntryId
@@ -386,8 +395,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
           mapId: nodeId ? useWorkingStore.getState().mapId || undefined : undefined,
         };
 
-        console.log("SAVING JOURNAL entry with data:", saveData);
-
+        const saveEpoch = journalViewEpoch.current;
         const entry = await saveJournalEntry(saveData);
 
         if (!entry || !entry.id) {
@@ -398,29 +406,54 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
           return false;
         }
 
+        // A later session or entry may have opened while this save was in flight.
+        // Applying the old result would reload that previous transcript.
+        if (journalViewEpoch.current !== saveEpoch) {
+          return true;
+        }
+
         // Reset the new entry flag when saving (entry now has an ID)
         setIsStartingNewEntry(false);
-
-        console.log("✅ Saved entry:", entry);
 
         // Force normal mode for impressions if needed
         const currentMode = journalMode ?? "normal";
         const nextMode = isImpressionJournal ? "normal" : currentMode;
         setJournalMode(nextMode);
 
-        // Load the saved entry back into store
-        loadEntry({
-          entryId: entry.id,
-          contentJson: entry.contentJson
-            ? typeof entry.contentJson === "string"
-              ? entry.contentJson
-              : JSON.stringify(entry.contentJson)
-            : null,
-          contentText: entry.contentText || journalDataText || "",
-          speakers: Array.isArray(entry.speakers)
-            ? entry.speakers
-            : speakersArray,
-        });
+        const savedContentJson = entry.contentJson
+          ? typeof entry.contentJson === "string"
+            ? entry.contentJson
+            : JSON.stringify(entry.contentJson)
+          : contentJsonToSave;
+        const savedContentText = entry.contentText || contentTextToSave;
+        const latest = useJournalStore.getState();
+        const newerTurnsArrived =
+          Boolean(latest.journalDataJson) &&
+          latest.journalDataJson !== contentJsonToSave;
+
+        // A fast AI reply can land while this save is in flight. Keep those
+        // newer turns instead of reloading the older snapshot we just saved.
+        if (newerTurnsArrived) {
+          useJournalStore.setState({
+            activeEntryId: entry.id,
+            journalDataJson: latest.journalDataJson,
+            journalDataText: latest.journalDataText,
+            lastSavedJournalDataJson: savedContentJson,
+            lastSavedJournalDataText: savedContentText,
+            selectedSpeakers: Array.isArray(entry.speakers)
+              ? entry.speakers
+              : speakersArray,
+          });
+        } else {
+          loadEntry({
+            entryId: entry.id,
+            contentJson: savedContentJson,
+            contentText: savedContentText,
+            speakers: Array.isArray(entry.speakers)
+              ? entry.speakers
+              : speakersArray,
+          });
+        }
 
         return true;
       } catch (error) {
@@ -459,6 +492,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
   const handleNewEntry = useCallback(() => {
     // Allow starting new entry freely - don't block
     // Reset mode and show mode selection modal
+    bumpJournalViewEpoch();
     setIsStartingNewEntry(true);
     console.log("IS IMPRESSION JOURNAL");
     setJournalMode(isImpressionJournal ? "normal" : null);
@@ -477,6 +511,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
 
   const beginAiSession = useCallback(
     (session: ReturnType<typeof createAiSessionContent>) => {
+      bumpJournalViewEpoch();
       const nextUi = uiAfterStartingAiSession();
       const json = serializeAiSessionContent(session);
       const text = aiSessionContentText(session);
@@ -644,6 +679,7 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
       }
 
       // No unsaved changes, proceed with loading the entry
+      bumpJournalViewEpoch();
       loadEntryInternal(entry);
     },
     [
@@ -788,10 +824,12 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
 
       // If there's a pending entry to switch to, load it instead of closing
       if (pendingEntryToSwitch) {
+        bumpJournalViewEpoch();
         loadEntryInternal(pendingEntryToSwitch);
         setPendingEntryToSwitch(null);
       } else {
         // Otherwise, close the journal
+        bumpJournalViewEpoch();
         setJournalMode(null);
         setShowJournalModeSelection(false);
         setShowAiSessionStarter(false);
@@ -805,10 +843,12 @@ export function useJournalDrawer({ targetNodeProp }: UseJournalDrawerProps) {
 
     // If there's a pending entry to switch to, load it instead of closing
     if (pendingEntryToSwitch) {
+      bumpJournalViewEpoch();
       loadEntryInternal(pendingEntryToSwitch);
       setPendingEntryToSwitch(null);
     } else {
       // Otherwise, close the journal
+      bumpJournalViewEpoch();
       setJournalMode(null);
       setShowJournalModeSelection(false);
       setShowAiSessionStarter(false);

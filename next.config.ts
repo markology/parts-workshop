@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  outputFileTracingIncludes: {
+    "/api/ai/tension-session": ["./src/lib/ai/prompts/**/*"],
+  },
   eslint: {
     // Warning: This allows periodic builds to successfully complete even if
     // your project has ESLint errors.

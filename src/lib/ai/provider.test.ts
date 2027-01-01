@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubGuideReply } from "@/features/workspace/utils/aiSessionJournal";
-import { completeTensionSessionTurn, type AiTurnInput } from "./provider";
+import {
+  buildOpenAiResponsesBody,
+  completeTensionSessionTurn,
+  DEFAULT_OPENAI_MODEL,
+  OPENAI_MAX_OUTPUT_TOKENS,
+  OPENAI_REASONING_EFFORT,
+  OPENAI_RESPONSES_URL,
+  type AiTurnInput,
+} from "./provider";
+import { buildTensionSessionSystemPrompt } from "./tensionPrompt";
 
 const ENV_KEYS = [
   "AI_PROVIDER",
@@ -18,6 +27,8 @@ const input: AiTurnInput = {
   parts: [
     {
       label: "Inner Critic",
+      role: "manager",
+      notes: "Keeps standards high so nothing falls apart.",
       tensionDescription: "Critic pushes for more productivity",
     },
   ],
@@ -32,6 +43,19 @@ function jsonResponse(body: unknown, ok = true): Response {
     ok,
     json: async () => body,
   } as Response;
+}
+
+function openaiResponsesPayload(text: string) {
+  return {
+    status: "completed",
+    output: [
+      {
+        type: "message",
+        role: "assistant",
+        content: [{ type: "output_text", text }],
+      },
+    ],
+  };
 }
 
 describe("completeTensionSessionTurn", () => {
@@ -76,13 +100,11 @@ describe("completeTensionSessionTurn", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("calls OpenAI chat completions with the mapped session messages", async () => {
+  it("calls the OpenAI Responses API with gpt-6.2-sol defaults and no temperature", async () => {
     process.env.AI_PROVIDER = "OpenAI";
     process.env.OPENAI_API_KEY = "test-openai-key";
     const fetchMock = vi.fn().mockResolvedValue(
-      jsonResponse({
-        choices: [{ message: { content: "What is the critic protecting?" } }],
-      })
+      jsonResponse(openaiResponsesPayload("What is the critic protecting?"))
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -91,31 +113,63 @@ describe("completeTensionSessionTurn", () => {
     expect(result).toEqual({
       reply: "What is the critic protecting?",
       provider: "openai",
-      model: "gpt-4o-mini",
+      model: DEFAULT_OPENAI_MODEL,
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://api.openai.com/v1/chat/completions");
+    expect(url).toBe(OPENAI_RESPONSES_URL);
     expect(init.method).toBe("POST");
     expect((init.headers as Record<string, string>).Authorization).toBe(
       "Bearer test-openai-key"
     );
-    const body = JSON.parse(String(init.body)) as {
-      model: string;
-      messages: Array<{ role: string; content: string }>;
-    };
-    expect(body.model).toBe("gpt-4o-mini");
-    expect(body.messages[0]?.role).toBe("system");
-    expect(body.messages[0]?.content).toContain("get the story");
-    expect(body.messages[0]?.content).toContain("Inner Critic");
-    expect(body.messages[1]).toEqual({
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(body).toEqual(
+      buildOpenAiResponsesBody({ model: DEFAULT_OPENAI_MODEL, input })
+    );
+    expect(body.model).toBe("gpt-6.2-sol");
+    expect(body.max_output_tokens).toBe(OPENAI_MAX_OUTPUT_TOKENS);
+    expect(body.reasoning).toEqual({ effort: OPENAI_REASONING_EFFORT });
+    expect(body.store).toBe(false);
+    expect(body).not.toHaveProperty("temperature");
+    expect(body).not.toHaveProperty("messages");
+    const turns = body.input as Array<{ role: string; content: string }>;
+    expect(turns[0]?.role).toBe("developer");
+    expect(turns[0]?.content).toBe(buildTensionSessionSystemPrompt(input));
+    expect(turns[0]?.content).toContain('The person chose "Get the story."');
+    expect(turns[1]).toEqual({
       role: "assistant",
       content: "Let's get the story of this tension.",
     });
-    expect(body.messages[2]).toEqual({
+    expect(turns[2]).toEqual({
       role: "user",
       content: "The critic is loud today.",
     });
+  });
+
+  it("uses AI_MODEL from env for the OpenAI Responses request", async () => {
+    process.env.AI_PROVIDER = "openai";
+    process.env.AI_MODEL = "gpt-6.2-sol";
+    process.env.OPENAI_API_KEY = "test-openai-key";
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse(openaiResponsesPayload("Where do you notice this part?"))
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await completeTensionSessionTurn({
+      ...input,
+      optionId: "work-toward-resolution",
+    });
+
+    expect(result.model).toBe("gpt-6.2-sol");
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body)) as {
+      model: string;
+      input: Array<{ role: string; content: string }>;
+    };
+    expect(body.model).toBe("gpt-6.2-sol");
+    expect(body.input[0]?.content).toContain(
+      'The person chose "Work toward resolution."'
+    );
   });
 
   it("calls the Anthropic Messages API with a separate system prompt", async () => {
